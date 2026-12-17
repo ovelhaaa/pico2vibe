@@ -1,0 +1,23 @@
+Test project C:/progs/pico/pico2vibe/build/m4/vst_before
+    Start 1: juce_plugin_smoke_test
+1/9 Test #1: juce_plugin_smoke_test ..............   Passed    5.11 sec
+    Start 2: host_sync_invariance_test
+2/9 Test #2: host_sync_invariance_test ...........   Passed   16.33 sec
+    Start 3: host_transport_discontinuity_test
+3/9 Test #3: host_transport_discontinuity_test ...   Passed    0.73 sec
+    Start 4: preset_transition_test
+4/9 Test #4: preset_transition_test ..............   Passed    2.60 sec
+    Start 5: mono_layout_test
+5/9 Test #5: mono_layout_test ....................   Passed   10.00 sec
+    Start 6: bypass_transition_test
+6/9 Test #6: bypass_transition_test ..............   Passed   47.23 sec
+    Start 7: automation_stress_test
+7/9 Test #7: automation_stress_test ..............   Passed    1.24 sec
+    Start 8: state_restore_stress_test
+8/9 Test #8: state_restore_stress_test ...........   Passed    0.78 sec
+    Start 9: realtime_allocation_test
+9/9 Test #9: realtime_allocation_test ............   Passed    0.58 sec
+
+100% tests passed, 0 tests failed out of 9
+
+Total Test time (real) =  84.66 sec

@@ -23,19 +23,24 @@ The job also validates the bundle headlessly with pluginval 1.0.4 at strictness
 level 8 and publishes the validation log as `pico2vibe-pluginval-windows-x64`.
 
 When Tempo Sync is enabled, the plugin reads BPM from the host transport without
-writing over the automatable BPM parameter. The BPM control remains the fallback
-for hosts that do not expose tempo, while Tempo Division selects beats per LFO
-cycle. Rate remains the active control when sync is disabled.
+writing over the automatable BPM parameter (supporting synced rates up to `20 Hz` at
+`300 BPM / 0.25 beats` while keeping manual `Rate` at `0.02–12 Hz`). The BPM control
+remains the fallback for hosts that do not expose tempo, while Tempo Division selects
+beats per LFO cycle. Rate remains the active control when sync is disabled.
 
-Transport Phase Lock additionally aligns the LFO cycle to host PPQ while the
-transport is playing. Disable it for a pedal-style free-running phase at the
-same tempo. Hosts without valid BPM or PPQ automatically keep free-running.
+Transport Phase Lock maintains a continuous sample-accurate host phase trajectory
+independent of host buffer size, separating creative `Drift` as a zero-mean offset and
+chasing minor host discrepancies smoothly without boundary snaps. Disabling it or
+providing stopped/invalid transport keeps free-running phase smoothly.
 
-With `BUILD_TESTING=ON`, CTest runs a JUCE smoke test with a simulated host
-transport. It covers BPM and PPQ reads, loop/seek wrapping, stopped and missing
-transport fallbacks, versioned and legacy state restoration, corrupt-state
-rejection, mono/stereo processing and finite output. Missing parameters in older
-sessions are initialized from their declared defaults instead of transient values.
+With `BUILD_TESTING=ON`, CTest runs 9 JUCE suites covering the smoke test (BPM/PPQ reads,
+loop/seek wrapping, stopped/missing transport fallbacks, versioned/legacy state restore,
+corrupt-state rejection, mono/stereo layouts) plus dedicated M4 tests for host sync
+invariance across block sizes `1..4096`, transport discontinuities, click-free `32 ms`
+voicing transitions, mono meter parity, `20 ms` exact-dry bypass and `3.0 s` tail
+decay, 24-parameter automation (`SweepMin`/`SweepMax` order independence), concurrent
+state restoration, and zero audio-callback heap allocations (`pluginval` strictness 8
+passes cleanly).
 
 Editing a sound parameter selects the host-visible `Custom` program. Factory
 program changes reset every sound parameter deterministically, and the editor's
@@ -73,5 +78,11 @@ Each program defines the complete sound state, including sweep range, lamp lag,
 drift, saturation trim, pre-HPF and output gain.
 
 Factory recall preserves bypass and Quality; project restore restores both.
-Quality edits do not select Custom. Factory sound values are shared with desktop
-analysis in `src/dsp/factory_presets.hpp`; plugin IDs and program order are stable.
+Quality edits do not select Custom. Switching to or from `High` resets midpoint
+antialiasing history without resetting optical motion, LFO phase, or feedback.
+Factory sound values are shared with desktop analysis in `src/dsp/factory_presets.hpp`;
+plugin IDs and program order are stable. Mono instances duplicate channel 0 through the
+existing left-lane optical path with synchronized L/R output metering. Active DSP state
+is owned exclusively by the audio thread via lock-free snapshot publication; see
+[M4 runtime stability report](../docs/m4-runtime-stability.md) for architecture and
+benchmarks.

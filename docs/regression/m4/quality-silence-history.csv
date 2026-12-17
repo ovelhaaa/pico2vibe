@@ -1,0 +1,3 @@
+case,prior_high,pre_switch_peak,first_block_peak,post_switch_peak,post_switch_peak_dbfs,post_switch_mean_dc,passed
+prior_high_to_standard_silence_to_high,1,6.68419367e-43,6.68419367e-43,6.68419367e-43,-300.000,6.684e-43,1
+control_standard_silence_to_high,0,6.684193675e-43,6.684193675e-43,6.684193675e-43,-300.000,6.684e-43,1

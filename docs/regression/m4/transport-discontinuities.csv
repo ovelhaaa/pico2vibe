@@ -1,0 +1,14 @@
+scenario,expected_phase_or_mode,observed_phase,observed_host_bpm,max_sample_delta,passed
+constant_tempo_120,0.15467,0.15467,120.00000,0.00343,1
+tempo_ramp_to_240,0.47733,0.46680,237.00000,0.00522,1
+loop_wrap_backward,0.25000,0.25000,240.00000,0.00547,1
+forward_seek,0.62500,0.62500,240.00000,0.00567,1
+negative_ppq,0.75000,0.75000,120.00000,0.00547,1
+transport_stopped,-1.00000,-1.00000,120.00000,0.00565,1
+transport_restart,0.12500,0.12500,120.00000,0.00537,1
+missing_ppq_fallback,-1.00000,-1.00000,145.00000,0.00547,1
+missing_bpm_fallback,-1.00000,-1.00000,0.00000,0.00517,1
+invalid_nan_inf_transport,-1.00000,-1.00000,0.00000,0.00482,1
+missing_playhead,-1.00000,-1.00000,0.00000,0.00483,1
+phase_lock_disabled_freerun,-1.00000,-1.00000,150.00000,0.00449,1
+tempo_ramp_64_vs_512,-60.26646,-1.00000,150.00000,0.0,1
