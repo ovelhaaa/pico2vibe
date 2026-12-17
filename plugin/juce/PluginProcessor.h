@@ -2,9 +2,12 @@
 
 #include <array>
 #include <atomic>
+#include <cstddef>
 #include <memory>
 
 #include <JuceHeader.h>
+
+#include "RuntimeSync.h"
 
 class Pico2VibeAudioProcessor final : public juce::AudioProcessor,
                                       private juce::AudioProcessorValueTreeState::Listener {
@@ -47,6 +50,7 @@ public:
     static int customProgramIndex();
     static juce::StringArray voicingChoices();
     static juce::StringArray qualityChoices();
+    static std::size_t dspStateSizeBytes();
 
     float getOutputMeterLeft() const;
     float getOutputMeterRight() const;
@@ -54,6 +58,8 @@ public:
     float getTransportPhase() const;
     int getComparisonSlot() const;
     void selectComparisonSlot(int slot);
+    float getActiveDspPhaseForTesting() const noexcept;
+    float getIncomingDspPhaseForTesting() const noexcept;
 
 private:
     struct DspState;
@@ -64,12 +70,9 @@ private:
         bool isPlaying = false;
     };
 
-    void syncParametersToDsp(float hostTempoBpm = 0.0f);
     HostTransportInfo queryHostTransport() const;
-    void syncLfoPhaseToHost(const HostTransportInfo& transport);
-    float getFloatParam(const char* id) const;
-    bool getBoolParam(const char* id) const;
-    int getChoiceParam(const char* id, int fallback) const;
+    pico2vibe::runtime::AudioParamSnapshot buildRawSnapshot() const noexcept;
+    pico2vibe::runtime::AudioParamSnapshot readCoherentSnapshot() noexcept;
     void applyFactoryPreset(int index);
     void setParamValue(const char* id, float value);
     void setProgramTrackingEnabled(bool enabled);
@@ -78,20 +81,31 @@ private:
     juce::MemoryBlock serializeSoundState();
     bool restoreSoundState(const juce::ValueTree& state, bool preserveGlobalControls);
 
+    // Cached raw APVTS atomic pointers (immutable after construction; wait-free reads on audio thread).
+    std::atomic<float>* voicingParamPtr = nullptr;
+    std::atomic<float>* qualityParamPtr = nullptr;
+    std::atomic<float>* bypassParamPtr = nullptr;
+    std::atomic<float>* phaseLockParamPtr = nullptr;
+    std::array<std::atomic<float>*, pico2vibe::runtime::kVibeParamCount> vibeParamPtrs {};
+
+    // Exclusively owned by audio thread while processing is active (plus prepareToPlay/constructor).
     std::unique_ptr<DspState> dsp;
+
+    // Non-RT state/preset/comparison synchronization (never locked on audio thread).
+    mutable juce::CriticalSection stateControlLock;
+    pico2vibe::runtime::CoherentParamSync paramSync;
+    std::array<juce::MemoryBlock, 2> comparisonStates;
+    std::atomic<int> currentComparisonSlot { 0 };
+    std::atomic<int> currentProgram { 0 };
+    std::atomic<int> suppressProgramTrackingCount { 0 };
+
+    // Audio-thread -> GUI telemetry atomics.
     std::atomic<float> outputMeterLeft { 0.0f };
     std::atomic<float> outputMeterRight { 0.0f };
     std::atomic<float> hostTempoBpm { 0.0f };
     std::atomic<float> transportPhase { -1.0f };
-    float bypassEffectLevel = 1.0f;
-    float bypassSmoothCoeff = 1.0f;
-    std::atomic<int> currentProgram { 0 };
-    std::atomic<bool> suppressProgramTracking { false };
-    juce::CriticalSection comparisonStateLock;
-    std::array<juce::MemoryBlock, 2> comparisonStates;
-    std::atomic<int> currentComparisonSlot { 0 };
-    int currentVoicing = -1;
-    int currentQuality = -1;
+    std::atomic<float> activeDspPhase { 0.0f };
+    std::atomic<float> incomingDspPhase { -1.0f };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Pico2VibeAudioProcessor)
 };

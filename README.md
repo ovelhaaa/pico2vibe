@@ -142,5 +142,11 @@ defaults. All three remain enabled by default. `ENABLE_TPDF_DITHER` is actually
 used by the firmware's float-to-PCM24 conversion before quantization. It is never
 applied by the conditioner or to floating-point VST/WASM output.
 
-See [M0/M1 validation and regression report](docs/m0-m1-readiness.md) for the test
-matrix, measured before/after results, reproduction commands and remaining risks.
+See [M0/M1 validation and regression report](docs/m0-m1-readiness.md) for earlier calibration work, and [M4 runtime stability, thread safety, and automation reliability](docs/m4-runtime-stability.md) for the M4 VST3 runtime architecture, measurements, and regression evidence (`docs/regression/m4/`).
+
+## Runtime stability and host behavior (M4)
+
+- **Audio-thread DSP ownership**: Active `DspState` in the JUCE VST3 wrapper is mutated exclusively on the audio thread. GUI presets, A/B switches, and DAW state restores publish coherent snapshots through `CoherentParamSync` (`plugin/juce/RuntimeSync.h`) while `processBlock()` performs zero heap allocations, locks, XML work, or APVTS string lookups.
+- **Click-free voicing transitions**: Structural `Voicing` switches crossfade over `32 ms` using two preallocated `Vibe` slots (steady-state processes only one slot; firmware and WASM remain single-instance with `+0 B` static RAM cost).
+- **Quality switching & bypass**: Switching to/from `High` clears midpoint antialiasing history without disturbing optical/LFO state. Smoothed bypass ramps linearly over `20 ms` to exact dry pass-through and clears buffered DSP audio history once settled.
+- **Host synchronization & tail**: When Tempo Sync + Phase Lock are active, synced LFO rate supports up to `20 Hz` (`300 BPM / 0.25 beats`, while manual `Rate` remains `0.02..12 Hz`) with continuous sample-accurate host phase tracking across arbitrary block sizes. `getTailLengthSeconds()` conservatively reports `3.0 s`.

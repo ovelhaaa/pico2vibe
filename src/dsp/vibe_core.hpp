@@ -51,6 +51,16 @@ constexpr float kMaxVibeSampleRateHz = 384000.0f;
 #define VIBE_470PF_MAX_CORNER_HZ 15000.0f
 #endif
 
+// Desktop/host transport phase lock uses double accumulation; disabled on MCU
+// firmware by default to preserve zero double-precision RAM/cycle overhead.
+#ifndef VIBE_ENABLE_HOST_PHASE_LOCK
+#if defined(PICO_ON_DEVICE)
+#define VIBE_ENABLE_HOST_PHASE_LOCK 0
+#else
+#define VIBE_ENABLE_HOST_PHASE_LOCK 1
+#endif
+#endif
+
 // Embedded build defaults; each safety stage also has an independent runtime switch.
 #ifndef ENABLE_OUTPUT_DC_BLOCKER
 #define ENABLE_OUTPUT_DC_BLOCKER 1
@@ -100,6 +110,7 @@ static inline float lerpf(float a, float b, float t) {
 
 constexpr float kLfoRateMinHz = 0.02f;
 constexpr float kLfoRateMaxHz = 12.0f;
+constexpr float kSyncedLfoRateMaxHz = 20.0f;
 
 static inline float map_lfo_rate_normalized(float n) {
     n = clampf(n, 0.0f, 1.0f);
@@ -117,7 +128,7 @@ static inline float tempo_synced_lfo_rate_hz(float manual_hz, float tempo_sync, 
     }
     const float safe_bpm = clampf(bpm, 30.0f, 300.0f);
     const float safe_division = clampf(division_beats, 0.25f, 16.0f);
-    return clampf(safe_bpm / (60.0f * safe_division), kLfoRateMinHz, kLfoRateMaxHz);
+    return clampf(safe_bpm / (60.0f * safe_division), kLfoRateMinHz, kSyncedLfoRateMaxHz);
 }
 
 // Keeps low/mid feedback behavior familiar while giving the top of the knob
@@ -567,7 +578,9 @@ static inline void sanitize_user_params(VibeUserParams *params) {
     params->output_gain = clampf(params->output_gain, 0.25f, 2.0f);
     params->stereo_width = clampf(params->stereo_width, 0.0f, 1.35f);
     params->sweep_min = clampf(params->sweep_min, 0.0f, 1.0f);
-    params->sweep_max = clampf(params->sweep_max, params->sweep_min, 1.0f);
+    // Clamp independently so sequential automation never discards a valid target;
+    // optical evaluators clamp effective span >= 0 at runtime.
+    params->sweep_max = clampf(params->sweep_max, 0.0f, 1.0f);
     params->lfo_rate_hz = clampf(params->lfo_rate_hz, kLfoRateMinHz, kLfoRateMaxHz);
     params->drift_amount = clampf(params->drift_amount, 0.0f, 0.05f);
     params->drift_rate_hz = clampf(params->drift_rate_hz, 0.005f, 0.5f);
@@ -999,6 +1012,19 @@ private:
     float drift_state = 0.0f;
     uint32_t drift_rng = 0xA341316Cu;
     float drift_lfo_phase = 0.0f;
+#if VIBE_ENABLE_HOST_PHASE_LOCK
+    bool host_phase_locked = false;
+    double host_base_phase = 0.0;
+    double host_phase_inc = 0.0;
+    float drift_phase_offset = 0.0f;
+
+    static double wrap01(double x) {
+        if (!std::isfinite(x)) return 0.0;
+        double w = x - std::floor(x);
+        if (w < 0.0 || w >= 1.0) w = 0.0;
+        return w;
+    }
+#endif
 
     static float shape_triangle_smooth(float p) {
         const float tri = (p < 0.5f) ? (p * 2.0f) : (2.0f - p * 2.0f);
@@ -1074,10 +1100,36 @@ public:
         return lerpf(lut[i], lut[i+1], pos-i);
     }
     void setPhase(float normalized_phase) {
+        if (!std::isfinite(normalized_phase)) {
+            phase = 0.0f;
+            reference_phase_ticks = 0u;
+            return;
+        }
         phase = normalized_phase - floorf(normalized_phase);
-        if (phase < 0.0f) phase += 1.0f;
-        reference_phase_ticks = static_cast<uint32_t>(phase * 4294967296.0f);
+        if (phase < 0.0f || phase >= 1.0f) phase = 0.0f;
+        const float clamped = (phase >= 0.99999994f) ? 0.0f : phase;
+        reference_phase_ticks = static_cast<uint32_t>(clamped * 4294967296.0f);
     }
+
+#if VIBE_ENABLE_HOST_PHASE_LOCK
+    void setHostPhaseLock(bool enabled, double base_phase, double phase_inc_per_sample, bool snap_phase) {
+        if (!enabled) {
+            host_phase_locked = false;
+            return;
+        }
+        host_phase_inc = (std::isfinite(phase_inc_per_sample) && phase_inc_per_sample >= 0.0)
+            ? phase_inc_per_sample : 0.0;
+        if (snap_phase || !host_phase_locked) {
+            host_base_phase = wrap01(base_phase);
+            drift_phase_offset = 0.0f;
+        }
+        host_phase_locked = true;
+    }
+    double hostBasePhase() const { return host_base_phase; }
+    bool isHostPhaseLocked() const { return host_phase_locked; }
+    float driftPhaseOffset() const { return drift_phase_offset; }
+    void setDriftPhaseOffset(float offset) { drift_phase_offset = clampf(offset, -0.10f, 0.10f); }
+#endif
 
     void reseed(uint32_t seed) {
         drift_rng = seed ? seed : 0xA341316Cu;
@@ -1087,6 +1139,12 @@ public:
         shape_state_l = 0.0f;
         shape_state_r = 0.0f;
         drift_lfo_phase = 0.0f;
+#if VIBE_ENABLE_HOST_PHASE_LOCK
+        host_phase_locked = false;
+        host_base_phase = 0.0;
+        host_phase_inc = 0.0;
+        drift_phase_offset = 0.0f;
+#endif
     }
 
     void processSample(float *l, float *r, const VibeUserParams &user, const VibeTuningParams &tuning, LfoShape shape, VibeProfile profile, float drift_alpha, float smoothing, float inv_sample_rate, bool reference = false) {
@@ -1100,17 +1158,37 @@ public:
         drift_lfo_phase += drift_rate_hz * inv_sample_rate;
         if (drift_lfo_phase >= 1.0f) drift_lfo_phase -= 1.0f;
         const float profile_drift_scale = (profile == VibeProfile::Modern) ? 0.82f : 1.08f;
-        const float drift = 1.0f + (drift_amount * profile_drift_scale) * (0.65f * drift_state + 0.35f * (reference ? (2.0f * reference_excitation(drift_lfo_phase + 0.25f) - 1.0f) : sinf(2.0f * kPi * drift_lfo_phase)));
+        const float drift_mod = (drift_amount * profile_drift_scale) * (0.65f * drift_state + 0.35f * (reference ? (2.0f * reference_excitation(drift_lfo_phase + 0.25f) - 1.0f) : sinf(2.0f * kPi * drift_lfo_phase)));
 
-        if (reference) {
-            // Integer accumulator avoids float addition losing low-rate phase
-            // increments at 192 kHz. Overflow wraps without a software double.
-            const uint32_t step = static_cast<uint32_t>(freq * drift * (4294967296.0f * inv_sample_rate) + 0.5f);
-            reference_phase_ticks += step;
-            phase = float(reference_phase_ticks >> 8) * (1.0f / 16777216.0f);
-        } else {
-            phase += freq * drift * inv_sample_rate;
-            if (phase >= 1.0f) phase -= 1.0f;
+#if VIBE_ENABLE_HOST_PHASE_LOCK
+        if (host_phase_locked) {
+            if (drift_amount > 0.0f) {
+                drift_phase_offset = clampf(
+                    drift_phase_offset + (freq * drift_mod - 2.0f * drift_phase_offset) * inv_sample_rate,
+                    -0.10f, 0.10f);
+            } else {
+                drift_phase_offset = 0.0f;
+            }
+            const double effective = wrap01(host_base_phase + static_cast<double>(drift_phase_offset));
+            phase = static_cast<float>(effective);
+            if (phase >= 1.0f) phase = 0.0f;
+            reference_phase_ticks = static_cast<uint32_t>(
+                static_cast<uint64_t>(effective * 4294967296.0) & 0xFFFFFFFFull);
+            host_base_phase = wrap01(host_base_phase + host_phase_inc);
+        } else
+#endif
+        {
+            const float drift = 1.0f + drift_mod;
+            if (reference) {
+                // Integer accumulator avoids float addition losing low-rate phase
+                // increments at 192 kHz. Overflow wraps without a software double.
+                const uint32_t step = static_cast<uint32_t>(freq * drift * (4294967296.0f * inv_sample_rate) + 0.5f);
+                reference_phase_ticks += step;
+                phase = float(reference_phase_ticks >> 8) * (1.0f / 16777216.0f);
+            } else {
+                phase += freq * drift * inv_sample_rate;
+                if (phase >= 1.0f) phase -= 1.0f;
+            }
         }
 
         const float stereo_scale = (profile == VibeProfile::Modern) ? 1.06f : 0.92f;
@@ -1230,6 +1308,18 @@ public:
     float sample_rate() const { return sample_rate_hz; }
     void out(float *smpsl, float *smpsr, int frames = PERIOD);
     void set_lfo_phase(float normalized_phase) { lfo.setPhase(normalized_phase); }
+    float lfo_phase() const { return lfo.phase_left(); }
+#if VIBE_ENABLE_HOST_PHASE_LOCK
+    void set_host_phase_lock(bool enabled, double base_phase, double phase_inc_per_sample, bool snap_phase) {
+        lfo.setHostPhaseLock(enabled, base_phase, phase_inc_per_sample, snap_phase);
+    }
+    double host_locked_phase() const { return lfo.hostBasePhase(); }
+    bool is_host_phase_locked() const { return lfo.isHostPhaseLocked(); }
+    float host_drift_phase_offset() const { return lfo.driftPhaseOffset(); }
+    void set_host_drift_phase_offset(float offset) { lfo.setDriftPhaseOffset(offset); }
+#endif
+    void snap_smoothed_params();
+    void clear_audio_history_keep_modulation();
     void init_vibes();
     void reseed(uint32_t seed);
     void set_user_params(const VibeUserParams &user);
@@ -1708,15 +1798,82 @@ void Vibe::set_voicing(VibeVoicing voicing_id) {
 }
 
 void Vibe::set_quality_mode(VibeQualityMode mode) {
+    VibeQualityMode next = VibeQualityMode::Standard;
     switch (mode) {
         case VibeQualityMode::Eco:
         case VibeQualityMode::Standard:
         case VibeQualityMode::High:
-            quality = mode;
+            next = mode;
             break;
         default:
-            quality = VibeQualityMode::Standard;
+            next = VibeQualityMode::Standard;
             break;
+    }
+    if (next == quality) {
+        return;
+    }
+    if (quality == VibeQualityMode::High || next == VibeQualityMode::High) {
+        input_sat_os_l.reset();
+        input_sat_os_r.reset();
+        output_sat_os_l.reset();
+        output_sat_os_r.reset();
+        feedback_sat_os_l.reset();
+        feedback_sat_os_r.reset();
+    }
+    quality = next;
+}
+
+void Vibe::snap_smoothed_params() {
+    sanitize_user_params(&params.user);
+    smoothed_user = params.user;
+    optical_user = params.user;
+    nonlinear_targets[0] = params.user.input_drive;
+    nonlinear_targets[1] = params.user.feedback;
+    nonlinear_targets[2] = params.user.sat_asymmetry;
+    nonlinear_targets[3] = params.user.sat_out_trim;
+    nonlinear_automation_active = false;
+    update_time_constants();
+    reference_lamp.set_lag(optical_user.lamp_lag);
+    studio_lamp.set_lag(optical_user.lamp_lag);
+}
+
+void Vibe::clear_audio_history_keep_modulation() {
+    fbl = 0.0f;
+    fbr = 0.0f;
+    fb_mid_l = {};
+    fb_mid_r = {};
+    fb_env_l = 0.0f;
+    fb_env_r = 0.0f;
+    input_env_l = 0.0f;
+    input_env_r = 0.0f;
+    wet_env_l = 0.0f;
+    wet_env_r = 0.0f;
+    wet_smooth_l = 0.0f;
+    wet_smooth_r = 0.0f;
+    tone_lp_l = 0.0f;
+    tone_lp_r = 0.0f;
+    noise_color_l = 0.0f;
+    noise_color_r = 0.0f;
+    pre_hpf_x1_l = 0.0f;
+    pre_hpf_y1_l = 0.0f;
+    pre_hpf_x1_r = 0.0f;
+    pre_hpf_y1_r = 0.0f;
+    output_trim_smoothed = 1.0f;
+    wet_comp_l_raw_state = 1.0f;
+    wet_comp_r_raw_state = 1.0f;
+    input_sat_os_l.reset();
+    input_sat_os_r.reset();
+    output_sat_os_l.reset();
+    output_sat_os_r.reset();
+    feedback_sat_os_l.reset();
+    feedback_sat_os_r.reset();
+    for (int i = 0; i < 8; ++i) {
+        stage[i].vc = {};
+        stage[i].vcvo = {};
+        stage[i].ecvc = {};
+        stage[i].vevo = {};
+        stage[i].oldcvolt = 0.0f;
+        greybox_stage[i] = {};
     }
 }
 

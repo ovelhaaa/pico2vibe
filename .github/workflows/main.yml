@@ -8,6 +8,7 @@ on:
       - "src/dsp/**"
       - "univibe_rp2350_dma.cpp"
       - "scripts/**"
+      - "plugin/juce/RuntimeSync.h"
       - ".github/workflows/main.yml"
   pull_request:
     paths:
@@ -15,6 +16,7 @@ on:
       - "src/dsp/**"
       - "univibe_rp2350_dma.cpp"
       - "scripts/**"
+      - "plugin/juce/RuntimeSync.h"
       - ".github/workflows/main.yml"
   workflow_dispatch:
 
@@ -42,6 +44,11 @@ jobs:
 
       - name: Run core readiness tests
         run: ctest --test-dir build/desktop_tools --output-on-failure
+
+      - name: Run ThreadSanitizer on coherent parameter sync
+        run: |
+          g++ -std=c++17 -O2 -g -fsanitize=thread -pthread -Iplugin/juce desktop_tools/src/coherent_param_sync_test.cpp -o build/desktop_tools/coherent_param_sync_tsan
+          ./build/desktop_tools/coherent_param_sync_tsan
 
       - name: Show build output
         run: |

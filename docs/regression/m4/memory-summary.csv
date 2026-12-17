@@ -1,0 +1,13 @@
+component,m31_bytes,m4_bytes,delta_bytes,notes
+"Vibe (desktop/VST x64)",6168,6208,40,"Continuous double host_base_phase + bounded leaky drift_phase_offset + align-8 EffectLFO padding"
+"Vibe (RP2350 firmware ELF, PICO_ON_DEVICE=1, ARM32)",6156,6156,0,"Host phase-lock state compiled out on firmware; 11428 B total firmware .bss unchanged"
+"Vibe (PICO_ON_DEVICE=1 on x64)",6168,6168,0,"Desktop compile check with -DPICO_ON_DEVICE=1"
+"OpticalModel",1816,1816,0,"Unchanged across M3.1 and M4"
+"VibeOutputConditioner",36,36,0,"Unchanged across M3.1 and M4"
+"EffectLFO (desktop/VST x64)",32,64,32,"Double host_base_phase, host_inc, host_phase_locked, leaky float drift_phase_offset"
+"EffectLFO (PICO_ON_DEVICE=1)",32,32,0,"Unchanged on firmware/embedded build"
+"Pico2VibeAudioProcessor (x64)",704,1232,528,"Includes CoherentParamSync triple-buffered AudioParamSnapshot + cached atomic ptrs + phase telemetry"
+"DspState (VST wrapper x64)",6720,13440,6720,"Preallocated dual Vibe slots + zeroBuf + transition/bypass/transport tracking"
+"Total persistent plugin instance (Processor + DspState)",7424,14672,7248,"Measured 704+6720 -> 1232+13440"
+"Temporary transition heap allocation",0,0,0,"Preallocated second Vibe slot; zero allocations during voicing/quality transitions"
+"Audio callback heap allocations",0,0,0,"Verified by realtime_allocation_test (0 malloc/new inside processBlock)"

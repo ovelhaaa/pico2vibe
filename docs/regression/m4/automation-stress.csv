@@ -1,0 +1,9 @@
+scenario,callbacks,peak_output,nan_count,passed
+continuous_ramps_all_24_params,300,0.250000,0,1
+alternating_min_max,240,0.261555,0,1
+fast_random_and_state_restore,400,0.505072,0,1
+sweep_min_max_order_convergence,377,8.918334e-05,0,1
+prepare_release_cycle,20,0.197692,0,1
+prepare_release_cycle,20,0.211940,0,1
+prepare_release_cycle,20,0.353862,0,1
+prepare_release_cycle,20,0.485671,0,1

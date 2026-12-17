@@ -55,4 +55,30 @@ if(BUILD_TESTING)
       Pico2VibePlugin)
 
   add_test(NAME juce_plugin_smoke_test COMMAND Pico2VibePluginTests)
+
+  function(add_m4_juce_test target_name source_file register_ctest)
+    add_executable(${target_name} ${source_file})
+    target_include_directories(${target_name}
+      PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests
+        ${CMAKE_CURRENT_BINARY_DIR}/Pico2VibePlugin_artefacts/JuceLibraryCode
+        ${JUCE_MODULES_DIR})
+    target_link_libraries(${target_name}
+      PRIVATE
+        Pico2VibePlugin)
+    if(${register_ctest})
+      add_test(NAME ${target_name} COMMAND ${target_name})
+    endif()
+  endfunction()
+
+  add_m4_juce_test(host_sync_invariance_test tests/HostSyncInvarianceTest.cpp ON)
+  add_m4_juce_test(host_transport_discontinuity_test tests/HostTransportDiscontinuityTest.cpp ON)
+  add_m4_juce_test(preset_transition_test tests/PresetTransitionTest.cpp ON)
+  add_m4_juce_test(mono_layout_test tests/MonoLayoutTest.cpp ON)
+  add_m4_juce_test(bypass_transition_test tests/BypassTransitionTest.cpp ON)
+  add_m4_juce_test(automation_stress_test tests/AutomationStressTest.cpp ON)
+  add_m4_juce_test(state_restore_stress_test tests/StateRestoreStressTest.cpp ON)
+  add_m4_juce_test(realtime_allocation_test tests/RealtimeAllocationTest.cpp ON)
+  add_m4_juce_test(m4_benchmark tests/M4Benchmark.cpp OFF)
 endif()

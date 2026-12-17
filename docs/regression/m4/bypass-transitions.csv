@@ -1,0 +1,4 @@
+case,sample_rate,dry_converge_err,unbypass_obsolete_peak,param_edit_respected,passed
+high_fb_bypass_and_resume,44100,0.000000e+00,0.000000e+00,1,1
+high_fb_bypass_and_resume,48000,0.000000e+00,0.000000e+00,1,1
+high_fb_bypass_and_resume,96000,0.000000e+00,0.000000e+00,1,1

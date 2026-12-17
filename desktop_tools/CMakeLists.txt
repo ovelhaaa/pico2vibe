@@ -111,3 +111,17 @@ add_test(NAME low_latency_state_test COMMAND low_latency_analyze "${CMAKE_CURREN
 add_executable(low_latency_test src/low_latency_test.cpp)
 configure_desktop_tool_target(low_latency_test)
 add_test(NAME low_latency_extreme_test COMMAND low_latency_test)
+
+add_executable(quality_silence_history_test src/quality_silence_history_test.cpp)
+configure_desktop_tool_target(quality_silence_history_test)
+add_test(NAME quality_silence_history_test COMMAND quality_silence_history_test)
+
+add_executable(quality_transition_test src/quality_transition_test.cpp)
+configure_desktop_tool_target(quality_transition_test)
+add_test(NAME quality_transition_test COMMAND quality_transition_test)
+
+add_executable(coherent_param_sync_test src/coherent_param_sync_test.cpp)
+configure_desktop_tool_target(coherent_param_sync_test)
+find_package(Threads REQUIRED)
+target_link_libraries(coherent_param_sync_test PRIVATE Threads::Threads)
+add_test(NAME coherent_param_sync_test COMMAND coherent_param_sync_test)

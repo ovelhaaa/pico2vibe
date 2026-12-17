@@ -1,0 +1,13 @@
+case,pre_max_delta,transition_max_delta,control_max_delta,window_rms,peak_output,passed
+ClassicUniVibe->VoodooWide_sine,0.008998,0.010843,0.009682,0.137807,0.296714,1
+ClassicUniVibe->VoodooWide_chord,0.007532,0.009240,0.007852,0.076466,0.231639,1
+ClassicUniVibe->ClassicVibrato_sine,0.008998,0.008823,0.009682,0.133002,0.292990,1
+ClassicUniVibe->ClassicVibrato_chord,0.007532,0.008936,0.007852,0.070198,0.231639,1
+HendrixDeep->ModernHiFi_sine,0.011810,0.008207,0.006451,0.098455,0.354493,1
+HendrixDeep->ModernHiFi_chord,0.007915,0.006902,0.006612,0.057909,0.243614,1
+PsychedelicSlow->RotaryFast_sine,0.004941,0.004795,0.004795,0.093432,0.217681,1
+PsychedelicSlow->RotaryFast_chord,0.019575,0.018362,0.019831,0.055960,0.212323,1
+high_feedback_HendrixDeep->ModernHiFi,0.046890,0.008293,0.006617,0.082953,0.404550,1
+silence_transition,0.000000,0.000000,0.000000,0.000000,0.000000,1
+bypassed_transition,0.007199,0.007199,0.007199,0.175840,0.250000,1
+same_voicing_edit,0.000000,0.001911,0.000000,0.000000,0.237720,1
