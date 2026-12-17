@@ -1016,6 +1016,8 @@ private:
     bool host_phase_locked = false;
     double host_base_phase = 0.0;
     double host_phase_inc = 0.0;
+    double host_phase_corr_residual = 0.0;
+    double host_phase_corr_alpha = 0.0;
     float drift_phase_offset = 0.0f;
 
     static double wrap01(double x) {
@@ -1112,21 +1114,37 @@ public:
     }
 
 #if VIBE_ENABLE_HOST_PHASE_LOCK
-    void setHostPhaseLock(bool enabled, double base_phase, double phase_inc_per_sample, bool snap_phase) {
+    void setHostPhaseLock(bool enabled,
+                          double base_phase,
+                          double phase_inc_per_sample,
+                          bool snap_phase,
+                          double phase_corr_residual = 0.0,
+                          double phase_corr_alpha = 0.0) {
         if (!enabled) {
             host_phase_locked = false;
+            host_phase_corr_residual = 0.0;
             return;
         }
         host_phase_inc = (std::isfinite(phase_inc_per_sample) && phase_inc_per_sample >= 0.0)
             ? phase_inc_per_sample : 0.0;
+        host_phase_corr_alpha = (std::isfinite(phase_corr_alpha) && phase_corr_alpha >= 0.0 && phase_corr_alpha <= 1.0)
+            ? phase_corr_alpha : 0.0;
         if (snap_phase || !host_phase_locked) {
             host_base_phase = wrap01(base_phase);
+            host_phase_corr_residual = 0.0;
             drift_phase_offset = 0.0f;
+        } else {
+            double r = std::isfinite(phase_corr_residual) ? phase_corr_residual : 0.0;
+            if (r > 0.5) r = 0.5;
+            else if (r < -0.5) r = -0.5;
+            host_phase_corr_residual = (std::fabs(r) < 1.0e-12) ? 0.0 : r;
         }
         host_phase_locked = true;
     }
     double hostBasePhase() const { return host_base_phase; }
     bool isHostPhaseLocked() const { return host_phase_locked; }
+    double hostPhaseCorrResidual() const { return host_phase_corr_residual; }
+    double hostPhaseCorrAlpha() const { return host_phase_corr_alpha; }
     float driftPhaseOffset() const { return drift_phase_offset; }
     void setDriftPhaseOffset(float offset) { drift_phase_offset = clampf(offset, -0.10f, 0.10f); }
 #endif
@@ -1143,6 +1161,8 @@ public:
         host_phase_locked = false;
         host_base_phase = 0.0;
         host_phase_inc = 0.0;
+        host_phase_corr_residual = 0.0;
+        host_phase_corr_alpha = 0.0;
         drift_phase_offset = 0.0f;
 #endif
     }
@@ -1174,7 +1194,19 @@ public:
             if (phase >= 1.0f) phase = 0.0f;
             reference_phase_ticks = static_cast<uint32_t>(
                 static_cast<uint64_t>(effective * 4294967296.0) & 0xFFFFFFFFull);
-            host_base_phase = wrap01(host_base_phase + host_phase_inc);
+            double step = host_phase_inc;
+            if (std::fabs(host_phase_corr_residual) > 0.0) {
+                const double max_corr = 0.5 * host_phase_inc;
+                double corr = host_phase_corr_residual * host_phase_corr_alpha;
+                if (corr > max_corr) corr = max_corr;
+                else if (corr < -max_corr) corr = -max_corr;
+                step += corr;
+                host_phase_corr_residual -= corr;
+                if (std::fabs(host_phase_corr_residual) < 1.0e-15) {
+                    host_phase_corr_residual = 0.0;
+                }
+            }
+            host_base_phase = wrap01(host_base_phase + step);
         } else
 #endif
         {
@@ -1310,11 +1342,19 @@ public:
     void set_lfo_phase(float normalized_phase) { lfo.setPhase(normalized_phase); }
     float lfo_phase() const { return lfo.phase_left(); }
 #if VIBE_ENABLE_HOST_PHASE_LOCK
-    void set_host_phase_lock(bool enabled, double base_phase, double phase_inc_per_sample, bool snap_phase) {
-        lfo.setHostPhaseLock(enabled, base_phase, phase_inc_per_sample, snap_phase);
+    void set_host_phase_lock(bool enabled,
+                             double base_phase,
+                             double phase_inc_per_sample,
+                             bool snap_phase,
+                             double phase_corr_residual = 0.0,
+                             double phase_corr_alpha = 0.0) {
+        lfo.setHostPhaseLock(enabled, base_phase, phase_inc_per_sample, snap_phase,
+                             phase_corr_residual, phase_corr_alpha);
     }
     double host_locked_phase() const { return lfo.hostBasePhase(); }
     bool is_host_phase_locked() const { return lfo.isHostPhaseLocked(); }
+    double host_phase_corr_residual() const { return lfo.hostPhaseCorrResidual(); }
+    double host_phase_corr_alpha() const { return lfo.hostPhaseCorrAlpha(); }
     float host_drift_phase_offset() const { return lfo.driftPhaseOffset(); }
     void set_host_drift_phase_offset(float offset) { lfo.setDriftPhaseOffset(offset); }
 #endif

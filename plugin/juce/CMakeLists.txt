@@ -73,6 +73,7 @@ if(BUILD_TESTING)
   endfunction()
 
   add_m4_juce_test(host_sync_invariance_test tests/HostSyncInvarianceTest.cpp ON)
+  add_m4_juce_test(host_phase_convergence_test tests/HostPhaseConvergenceTest.cpp ON)
   add_m4_juce_test(host_transport_discontinuity_test tests/HostTransportDiscontinuityTest.cpp ON)
   add_m4_juce_test(preset_transition_test tests/PresetTransitionTest.cpp ON)
   add_m4_juce_test(mono_layout_test tests/MonoLayoutTest.cpp ON)

@@ -123,6 +123,48 @@ int main() {
         proc.setStateInformation(snapshots[2].getData(), static_cast<int>(snapshots[2].getSize()));
         requireNear(getParameterValue(proc, "quality"), 2.0f, 0.0, "post-stress state restore failed");
 
+        // M4.1E: Verify concurrent global Quality/Bypass automation during A/B switching is never clobbered
+        {
+            Pico2VibeAudioProcessor abProc;
+            abProc.prepareToPlay(48000.0, 128);
+            setParameter(abProc, "depth", 0.25f);
+            abProc.selectComparisonSlot(1);
+            setParameter(abProc, "depth", 0.75f);
+            setParameter(abProc, "quality", 0.0f);
+            setParameter(abProc, "bypass", 0.0f);
+
+            std::atomic<bool> abStop { false };
+            std::atomic<bool> abFail { false };
+            std::thread autoThread([&]() {
+                for (int k = 0; k < 200; ++k) {
+                    setParameter(abProc, "quality", 2.0f);
+                    setParameter(abProc, "bypass", 1.0f);
+                    if (k == 50) std::this_thread::yield();
+                }
+                abStop.store(true, std::memory_order_release);
+            });
+            for (int k = 0; k < 200; ++k) {
+                abProc.selectComparisonSlot(k % 2);
+                juce::AudioBuffer<float> buf(2, 128);
+                buf.clear();
+                juce::MidiBuffer midi;
+                abProc.processBlock(buf, midi);
+                for (int ch = 0; ch < 2; ++ch) {
+                    for (int i = 0; i < 128; ++i) {
+                        if (!std::isfinite(buf.getSample(ch, i))) {
+                            abFail.store(true, std::memory_order_release);
+                        }
+                    }
+                }
+            }
+            autoThread.join();
+            require(!abFail.load(), "A/B + global automation produced non-finite audio");
+            requireNear(getParameterValue(abProc, "quality"), 2.0f, 0.0,
+                        "A/B slot switch overwrote live global Quality automation");
+            requireNear(getParameterValue(abProc, "bypass"), 1.0f, 0.0,
+                        "A/B slot switch overwrote live global Bypass automation");
+        }
+
         std::cout << "state_restore_stress_test passed: audio_blocks=" << audioBlocks.load()
                   << " control_ops=" << controlOps.load() << "\n";
         return 0;

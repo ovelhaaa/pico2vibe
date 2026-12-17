@@ -1,0 +1,8 @@
+scenario,sample_rate,metric_name,metric_value,snap_count,passed
+zero_length_callbacks,48000,rel_rms_diff_db,-300.000,0,1
+long_contiguous_10s,48000,max_phase_err,1.038e-12,1,1
+small_ppq_jitter,48000,max_phase_err,0.001000,1,1
+negative_ppq_count_in,48000,residual_200ms,1.165455e-07,0,1
+intentional_seek_loop_pause_reacquire,48000,total_intentional_snaps,6,6,1
+bypass_and_ab_during_convergence,48000,residual_err,1.986640e-07,0,1
+manual_rate_and_phaselock_off,48000,snaps,0.0,0,1
