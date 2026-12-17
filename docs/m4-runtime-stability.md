@@ -31,7 +31,7 @@ Key verified outcomes:
 | **M4.6** | `SweepMin` / `SweepMax` sequential clamp divergence | `sanitize_user_params()` clamped `sweep_max` against current `sweep_min`. Decreasing `SweepMax` before `SweepMin` (e.g., `(0.80, 0.90) -> (0.20, 0.50)`) clamped `sweep_max` to `0.80` on the first write and retained `(0.20, 0.80)` after the second write. | Parameter divergence depending on automation update order. |
 | **M4.7** | Bypass stale audio leak & underestimated tail | Exponential bypass coefficient never reached exact `0.0f` in bounded callbacks, kept feeding live audio into `dsp->vibe`, and cleared nothing upon settling (`0.139545` leaked peak on un-bypass over silence). `getTailLengthSeconds()` hardcoded `0.05 s` whereas even default `Classic Uni-Vibe` decays over `~0.16 s` (`-96 dBFS`) and worst-case feedback reaches `~1.95 s` (VST `48 kHz`) to `2.86 s` (core `192 kHz`). | Host premature tail truncation & leaked buffered signal on un-bypass. |
 
-Pre-modification details are preserved verbatim in [m4-runtime-architecture-before.md](file:///C:/progs/pico/pico2vibe/docs/m4-runtime-architecture-before.md).
+Pre-modification details are preserved verbatim in [m4-runtime-architecture-before.md](m4-runtime-architecture-before.md).
 
 ---
 
@@ -39,21 +39,21 @@ Pre-modification details are preserved verbatim in [m4-runtime-architecture-befo
 
 | Metric | M3.1 Baseline (`4b79c00`) | M4 Verified After | Source |
 | :--- | :--- | :--- | :--- |
-| **M4.2 Stale High -> Standard -> 3s Silence -> High Peak** | `0.0317882` (`-29.95 dBFS`) | `6.684e-43` (`-300.000 dBFS`) | [quality-silence-history.csv](file:///C:/progs/pico/pico2vibe/docs/regression/m4/quality-silence-history.csv) |
-| **M4.3 Scenario A (120 BPM, div 0.25, Drift 0, 64 vs 2048)** | `-121.012 dB` | `-300.000 dB` | [host-sync-invariance.csv](file:///C:/progs/pico/pico2vibe/docs/regression/m4/host-sync-invariance.csv) |
-| **M4.3 Scenario B (120 BPM, div 0.25, Drift 0.014, 64 vs 2048)** | `-53.891 dB` | `-300.000 dB` | [host-sync-invariance.csv](file:///C:/progs/pico/pico2vibe/docs/regression/m4/host-sync-invariance.csv) |
-| **M4.3 Scenario C (240 BPM, div 0.25, Drift 0, 64 vs 2048)** | `-16.286 dB` | `-300.000 dB` | [host-sync-invariance.csv](file:///C:/progs/pico/pico2vibe/docs/regression/m4/host-sync-invariance.csv) |
-| **M4.3 Scenario D (240 BPM, div 0.25, Drift 0.014, 64 vs 2048)** | `-16.397 dB` | `-300.000 dB` | [host-sync-invariance.csv](file:///C:/progs/pico/pico2vibe/docs/regression/m4/host-sync-invariance.csv) |
-| **M4.4 Switch Delta: Classic Uni-Vibe -> Voodoo Wide** | `0.019256` (pre `0.007863`) | `0.010843` (ctrl `0.009682`) | [preset-transitions.csv](file:///C:/progs/pico/pico2vibe/docs/regression/m4/preset-transitions.csv) |
-| **M4.4 Switch Delta: Hendrix Deep -> Modern Hi-Fi** | `0.219839` (pre `0.011585`) | `0.008207` (pre `0.011810`) | [preset-transitions.csv](file:///C:/progs/pico/pico2vibe/docs/regression/m4/preset-transitions.csv) |
-| **M4.4 Switch Delta: Psychedelic Slow -> Rotary Fast** | `0.093299` (pre `0.004153`) | `0.004795` (ctrl `0.004795`) | [preset-transitions.csv](file:///C:/progs/pico/pico2vibe/docs/regression/m4/preset-transitions.csv) |
-| **M4.5 Mono Meter Mismatch (`|meterL - meterR|`)** | `0.122367` (`0.212047` vs `0.089680`, Hendrix Deep) | `0.000000` (all 12 presets, 44.1/48/96 kHz) | [mono-layout.csv](file:///C:/progs/pico/pico2vibe/docs/regression/m4/mono-layout.csv) |
-| **M4.6 `SweepMin`/`SweepMax` Order Convergence** | `(0.20, 0.80)` on target `(0.20, 0.50)` | Converges identically (`8.92e-5` audio delta) | [automation-stress.csv](file:///C:/progs/pico/pico2vibe/docs/regression/m4/automation-stress.csv) |
-| **M4.7 Un-bypass Over Silence Leaked Peak** | `0.139545` | `0.000000e+00` (`44.1/48/96 kHz`) | [bypass-transitions.csv](file:///C:/progs/pico/pico2vibe/docs/regression/m4/bypass-transitions.csv) |
-| **M4.7 Bypass Settled Dry Convergence Error** | Exponential asymptotic (`> 0`) | `0.000000e+00` (`44.1/48/96 kHz`) | [bypass-transitions.csv](file:///C:/progs/pico/pico2vibe/docs/regression/m4/bypass-transitions.csv) |
-| **M4.7 Reported `getTailLengthSeconds()`** | `0.05` | `3.0000` (covers `1.9481 s` VST / `2.8579 s` core worst case) | [tail-measurements.csv](file:///C:/progs/pico/pico2vibe/docs/regression/m4/tail-measurements.csv) |
-| **M3.1 vs M4 Factory Renders (Standard & High)** | Frozen baseline (`192` WAVs) | `0` changed metrics, `0` changed WAVs (`bit_identical=1`) | [factory-regression.csv](file:///C:/progs/pico/pico2vibe/docs/regression/m4/factory-regression.csv) |
-| **Steady-State CPU `ns/frame` Median Delta** | Baseline (`0.00%`) | `-2.08%` (`min -13.03%`, `max +2.36%`) | [cpu-summary.csv](file:///C:/progs/pico/pico2vibe/docs/regression/m4/cpu-summary.csv) |
+| **M4.2 Stale High -> Standard -> 3s Silence -> High Peak** | `0.0317882` (`-29.95 dBFS`) | `6.684e-43` (`-300.000 dBFS`) | [quality-silence-history.csv](regression/m4/quality-silence-history.csv) |
+| **M4.3 Scenario A (120 BPM, div 0.25, Drift 0, 64 vs 2048)** | `-121.012 dB` | `-300.000 dB` | [host-sync-invariance.csv](regression/m4/host-sync-invariance.csv) |
+| **M4.3 Scenario B (120 BPM, div 0.25, Drift 0.014, 64 vs 2048)** | `-53.891 dB` | `-300.000 dB` | [host-sync-invariance.csv](regression/m4/host-sync-invariance.csv) |
+| **M4.3 Scenario C (240 BPM, div 0.25, Drift 0, 64 vs 2048)** | `-16.286 dB` | `-300.000 dB` | [host-sync-invariance.csv](regression/m4/host-sync-invariance.csv) |
+| **M4.3 Scenario D (240 BPM, div 0.25, Drift 0.014, 64 vs 2048)** | `-16.397 dB` | `-300.000 dB` | [host-sync-invariance.csv](regression/m4/host-sync-invariance.csv) |
+| **M4.4 Switch Delta: Classic Uni-Vibe -> Voodoo Wide** | `0.019256` (pre `0.007863`) | `0.010843` (ctrl `0.009682`) | [preset-transitions.csv](regression/m4/preset-transitions.csv) |
+| **M4.4 Switch Delta: Hendrix Deep -> Modern Hi-Fi** | `0.219839` (pre `0.011585`) | `0.008207` (pre `0.011810`) | [preset-transitions.csv](regression/m4/preset-transitions.csv) |
+| **M4.4 Switch Delta: Psychedelic Slow -> Rotary Fast** | `0.093299` (pre `0.004153`) | `0.004795` (ctrl `0.004795`) | [preset-transitions.csv](regression/m4/preset-transitions.csv) |
+| **M4.5 Mono Meter Mismatch (`|meterL - meterR|`)** | `0.122367` (`0.212047` vs `0.089680`, Hendrix Deep) | `0.000000` (all 12 presets, 44.1/48/96 kHz) | [mono-layout.csv](regression/m4/mono-layout.csv) |
+| **M4.6 `SweepMin`/`SweepMax` Order Convergence** | `(0.20, 0.80)` on target `(0.20, 0.50)` | Converges identically (`8.92e-5` audio delta) | [automation-stress.csv](regression/m4/automation-stress.csv) |
+| **M4.7 Un-bypass Over Silence Leaked Peak** | `0.139545` | `0.000000e+00` (`44.1/48/96 kHz`) | [bypass-transitions.csv](regression/m4/bypass-transitions.csv) |
+| **M4.7 Bypass Settled Dry Convergence Error** | Exponential asymptotic (`> 0`) | `0.000000e+00` (`44.1/48/96 kHz`) | [bypass-transitions.csv](regression/m4/bypass-transitions.csv) |
+| **M4.7 Reported `getTailLengthSeconds()`** | `0.05` | `3.0000` (covers `1.9481 s` VST / `2.8579 s` core worst case) | [tail-measurements.csv](regression/m4/tail-measurements.csv) |
+| **M3.1 vs M4 Factory Renders (Standard & High)** | Frozen baseline (`192` WAVs) | `0` changed metrics, `0` changed WAVs (`bit_identical=1`) | [factory-regression.csv](regression/m4/factory-regression.csv) |
+| **Steady-State CPU `ns/frame` Median Delta** | Baseline (`0.00%`) | `-2.08%` (`min -13.03%`, `max +2.36%`) | [cpu-summary.csv](regression/m4/cpu-summary.csv) |
 | **Audio Callback Heap Allocations** | Uninstrumented | `0` allocations observed | `realtime_allocation_test` |
 
 ---
@@ -72,11 +72,12 @@ Mutable DSP processing state lives in `Pico2VibeAudioProcessor::DspState`, decla
 
 ## 5. Parameter Publication Mechanism
 
-Implemented in [`plugin/juce/RuntimeSync.h`](file:///C:/progs/pico/pico2vibe/plugin/juce/RuntimeSync.h) as `pico2vibe::runtime::CoherentParamSync` (zero JUCE dependencies, header-only, bounded fixed storage):
+Implemented in [`plugin/juce/RuntimeSync.h`](../plugin/juce/RuntimeSync.h) as `pico2vibe::runtime::CoherentParamSync` (zero JUCE dependencies, header-only, bounded fixed storage):
 
 - **Triple-buffered latest-wins mailbox + epoch bracket**:
   - Single-parameter host/GUI automation flows directly into APVTS `std::atomic<float>*` slots.
-  - Multi-parameter state changes (`applyFactoryPreset()` and `restoreSoundState()`) execute under `stateControlLock`, compute the entire target `AudioParamSnapshot` (24 controls) up front, write it into a spare slot of the 3-slot mailbox, flip the atomic `middle` index with `kDirtyMask (0x04)`, and increment `batchEpoch` to an **odd** value with `std::memory_order_seq_cst`.
+  - Multi-parameter state changes (`applyFactoryPreset()` and `restoreSoundState()`) execute under `stateControlLock`, compute the entire target `AudioParamSnapshot` (24 controls plus `preserveLiveGlobals`) up front, write it into a spare slot of the 3-slot mailbox, flip the atomic `middle` index with `kDirtyMask (0x04)`, and increment `batchEpoch` to an **odd** value with `std::memory_order_seq_cst`.
+  - When `preserveGlobalControls` applies (factory preset recall and A/B slot switch), `preserveLiveGlobals = true` tells `readCoherentSnapshot()` to overlay live `qualityParamPtr` and `bypassParamPtr` atomics onto any mailbox snapshot so host automation on global `bypass` / `quality` stays authoritative throughout the batch window without exposing partial sound writes. Full session restore (`setStateInformation()`) keeps `preserveLiveGlobals = false`.
   - Only **after** calling `beginBatchPublish(snap)` do non-RT callers update individual APVTS parameters (`applyFactoryPreset()` computes all 20 defaults + 17 preset overrides into `snap` first and writes each parameter once, removing the M3.1 double-write). On completion, `endBatchPublish()` increments `batchEpoch` to the next **even** value (`seq_cst`).
 - **Wait-free audio-thread read (`readCoherent`)**:
   1. Load `batchEpoch` (`acquire`) + `seq_cst` fence. If odd (non-RT batch currently writing APVTS), immediately call `consumeMailbox()` (bounded `middle.exchange` if dirty, zero retries, zero waits) to obtain the complete pre-committed snapshot.
@@ -88,7 +89,7 @@ Implemented in [`plugin/juce/RuntimeSync.h`](file:///C:/progs/pico/pico2vibe/plu
 
 ## 6. Quality Transition Strategy
 
-Modified `Vibe::set_quality_mode(VibeQualityMode)` in [`src/dsp/vibe_core.hpp`](file:///C:/progs/pico/pico2vibe/src/dsp/vibe_core.hpp#L1800-L1824):
+Modified `Vibe::set_quality_mode(VibeQualityMode)` in [`src/dsp/vibe_core.hpp`](../src/dsp/vibe_core.hpp#L1800-L1824):
 
 1. Validate enum input (`Eco`, `Standard`, `High`, defaulting unknown values to `Standard`).
 2. **Exact no-op when unchanged**: If `next == quality`, return immediately without resetting any state.
@@ -99,7 +100,7 @@ Modified `Vibe::set_quality_mode(VibeQualityMode)` in [`src/dsp/vibe_core.hpp`](
 
 ## 7. Host Synchronization Policy
 
-Implemented across [`src/dsp/vibe_core.hpp`](file:///C:/progs/pico/pico2vibe/src/dsp/vibe_core.hpp#L56-L132) (`EffectLFO` lines 1102–1192) and [`plugin/juce/PluginProcessor.cpp`](file:///C:/progs/pico/pico2vibe/plugin/juce/PluginProcessor.cpp#L476-L527):
+Implemented across [`src/dsp/vibe_core.hpp`](../src/dsp/vibe_core.hpp#L56-L132) (`EffectLFO` lines 1102–1192) and [`plugin/juce/PluginProcessor.cpp`](../plugin/juce/PluginProcessor.cpp#L490-L541):
 
 - **Frequency ceiling separation**:
   - Manual `LfoRateHz` keeps its existing `0.02..12.0 Hz` public parameter range (`kLfoRateMaxHz = 12.0f`).
@@ -138,13 +139,13 @@ Evaluated three mono options across all 12 factory presets at 48 kHz using the s
 | **B. Stereo Fold-Down** | Run stereo DSP, return `0.5 * (L + R)` | Comb attenuation on wide presets: `Voodoo Wide -0.978 dB`, `Psychedelic Slow -0.611 dB`, `Hendrix Deep -0.461 dB` | Rejected (unintended cancellation on wide presets) |
 | **C. Single-Lamp Reference** | Force `single_lamp_reference = true` when mono | Changes voicing gain/character away from Studio mono sessions (`Hendrix Deep rms=0.08329` vs `0.07343`) | Rejected (alters existing mono sound & `VibeVoicing` tonal character) |
 
-**Changes made in `processBlock()`**: Retained Option A audio lane parity, added zero-frame/zero-channel early return, cleared any host channels `>= 2`, and fixed mono output metering by setting `blockPeakR = blockPeakL` when `channels == 1` (`meter_diff = 0.0` verified in [mono-layout.csv](file:///C:/progs/pico/pico2vibe/docs/regression/m4/mono-layout.csv)).
+**Changes made in `processBlock()`**: Retained Option A audio lane parity, added zero-frame/zero-channel early return, cleared any host channels `>= 2`, and fixed mono output metering by setting `blockPeakR = blockPeakL` when `channels == 1` (`meter_diff = 0.0` verified in [mono-layout.csv](regression/m4/mono-layout.csv)).
 
 ---
 
 ## 10. Bypass and Tail Behavior
 
-- **Linear bypass transition (`20 ms`)**: `bypassEffectLevel` ramps linearly between `1.0f` and `0.0f` in fixed per-sample increments `1.0f / round(0.020 * sampleRate)`, reaching **exact** `0.0f` (exact dry pass-through `dry_converge_err = 0.0`) and `1.0f` (zero gain coloring) across `44.1`, `48`, and `96 kHz` ([bypass-transitions.csv](file:///C:/progs/pico/pico2vibe/docs/regression/m4/bypass-transitions.csv)).
+- **Linear bypass transition (`20 ms`)**: `bypassEffectLevel` ramps linearly between `1.0f` and `0.0f` in fixed per-sample increments `1.0f / round(0.020 * sampleRate)`, reaching **exact** `0.0f` (exact dry pass-through `dry_converge_err = 0.0`) and `1.0f` (zero gain coloring) across `44.1`, `48`, and `96 kHz` ([bypass-transitions.csv](regression/m4/bypass-transitions.csv)).
 - **Obsolete-audio elimination**: When bypass settles (`bypassEffectLevel <= 0.0f && snap.bypass`), both pre-loop, per-chunk, and post-loop guards invoke `clearBypassAudioHistory()` once: finishing any pending crossfade slot swap, calling `Vibe::clear_audio_history_keep_modulation()` (clears phase cells, feedback, envelope, tone, pre-HPF, and midpoint states while retaining optical modulation/LFO continuity), resetting `outputConditioner`, and feeding preallocated `dsp->zeroBuf` to `Vibe::out()`. Result after 1 kHz loud excitation + un-bypass onto silence: **`0.000000e+00`** vs `0.139545` baseline.
 - **Global controls**: Bypass and Quality stay top-level global across A/B switches and factory preset recalls (`BypassTransitionTest` verified). Musical parameter changes made while bypassed take effect immediately upon un-bypass (`param_edit_respected = 1`).
 - **Tail length (`getTailLengthSeconds()`)**: Measured with noise disabled (`noise_amount = 0.0`) across all 12 factory presets plus worst-case high-feedback + 8 Hz HPF (`fb = 0.65`, `mix = 1.0`, `pre_hpf_hz = 8.0`):
@@ -157,9 +158,9 @@ Evaluated three mono options across all 12 factory presets at 48 kHz using the s
 
 ## 11. Automation Validation
 
-- **`SweepMin` / `SweepMax` order independence**: Removed cross-clamping between `sweep_min` and `sweep_max` inside `sanitize_user_params()` in [`src/dsp/vibe_core.hpp`](file:///C:/progs/pico/pico2vibe/src/dsp/vibe_core.hpp#L573-L600); both parameters now clamp independently to `[0.0f, 1.0f]`, while modulation targets sort `min(a, b)` / `max(a, b)` coherently at evaluation time. Sequential automation order `(0.80, 0.90) -> (0.20, 0.50)` converges identically regardless of parameter order (`8.9183e-5` residual transient difference in [automation-stress.csv](file:///C:/progs/pico/pico2vibe/docs/regression/m4/automation-stress.csv)).
+- **`SweepMin` / `SweepMax` order independence**: Removed cross-clamping between `sweep_min` and `sweep_max` inside `sanitize_user_params()` in [`src/dsp/vibe_core.hpp`](../src/dsp/vibe_core.hpp#L573-L600); both parameters now clamp independently to `[0.0f, 1.0f]`, while modulation targets sort `min(a, b)` / `max(a, b)` coherently at evaluation time. Sequential automation order `(0.80, 0.90) -> (0.20, 0.50)` converges identically regardless of parameter order (`8.9183e-5` residual transient difference in [automation-stress.csv](regression/m4/automation-stress.csv)).
 - **24-parameter stress matrix**: Exercised continuous 300-block sweeps across all 24 APVTS parameters, 240 alternating min/max jumps, 400 blocks of concurrent random automation + `setStateInformation()` restores, `prepareToPlay()` / `releaseResources()` cycles (`44.1..192 kHz`), and zero-length callbacks (`nan_count = 0` across all scenarios).
-- **Zero callback allocations**: [`RealtimeAllocationTest.cpp`](file:///C:/progs/pico/pico2vibe/plugin/juce/tests/RealtimeAllocationTest.cpp) overrides global `operator new` / `new[]` with an audio-thread guard around `processBlock()` across active processing, quality switching, voicing crossfades, parameter automation, bypass toggling, and zero-length blocks — **verified `0` heap allocations inside `processBlock()`**.
+- **Zero callback allocations**: [`RealtimeAllocationTest.cpp`](../plugin/juce/tests/RealtimeAllocationTest.cpp) overrides global `operator new` / `new[]` with an audio-thread guard around `processBlock()` across active processing, quality switching, voicing crossfades, parameter automation, bypass toggling, and zero-length blocks — **verified `0` heap allocations inside `processBlock()`**.
 
 ---
 
@@ -167,7 +168,7 @@ Evaluated three mono options across all 12 factory presets at 48 kHz using the s
 
 ### CPU Summary (3x Alternating M3.1 Baseline vs M4, Release `-O3 -DNDEBUG`)
 
-Full 60-cell matrix (`3 qualities × 3 sample rates × 6 block sizes + transition stress cases`) recorded in [cpu-summary.csv](file:///C:/progs/pico/pico2vibe/docs/regression/m4/cpu-summary.csv):
+Full 60-cell matrix (`3 qualities × 3 sample rates × 6 block sizes + transition stress cases`) recorded in [cpu-summary.csv](regression/m4/cpu-summary.csv):
 
 | Scenario | Sample Rate | Block Size | M3.1 Median `ns/frame` | M4 Median `ns/frame` | Delta % | M3.1 Worst `us` | M4 Worst `us` |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -187,7 +188,7 @@ Note: Steady-state and automation blocks are faster in M4 because cached `std::a
 
 ### Memory Summary
 
-Recorded in [memory-summary.csv](file:///C:/progs/pico/pico2vibe/docs/regression/m4/memory-summary.csv):
+Recorded in [memory-summary.csv](regression/m4/memory-summary.csv):
 
 | Component | M3.1 Bytes | M4 Bytes | Delta | Notes |
 | :--- | :---: | :---: | :---: | :--- |
@@ -195,16 +196,16 @@ Recorded in [memory-summary.csv](file:///C:/progs/pico/pico2vibe/docs/regression
 | `Vibe` (`PICO_ON_DEVICE=1` x64) | `6168` | `6168` | `+0 B` | Host phase lock compiled out |
 | `univibe` (`Vibe`, RP2350 ELF, ARM32) | `6156` | `6156` | `+0 B` | Total firmware `.bss = 11428 B` unchanged (`.text: 94480 -> 94664 B`) |
 | `OpticalModel` / `VibeOutputConditioner` | `1816` / `36` | `1816` / `36` | `+0 B` | Unchanged |
-| `Pico2VibeAudioProcessor` (x64) | `704` | `1224` | `+520 B` | Cached parameter pointers + `CoherentParamSync` 3-slot mailbox |
+| `Pico2VibeAudioProcessor` (x64) | `704` | `1232` | `+528 B` | Cached parameter pointers + `CoherentParamSync` 3-slot mailbox + telemetry |
 | `DspState` (VST3 wrapper x64) | `6720` | `13440` | `+6720 B` | Preallocated dual `Vibe` slots + `zeroBuf` + transition/bypass/transport state |
-| Total persistent VST3 (`Processor + DspState`) | `7424` | `14664` | `+7240 B` | ~7.1 KiB per plugin instance; `0` temporary transition heap allocations |
+| Total persistent VST3 (`Processor + DspState`) | `7424` | `14672` | `+7248 B` | ~7.1 KiB per plugin instance; `0` temporary transition heap allocations |
 
 ---
 
 ## 13. Compatibility Analysis
 
 - **Parameter manifest**: `vst_param_manifest.exe` matches `docs/regression/m4/parameter-manifest.csv` and M3.1 baseline byte-for-byte (`1074` bytes, 24 parameters, identical IDs, ranges, defaults, and units).
-- **Static sonic identity**: `dsp_validate` renders across all 12 factory presets (`factory_0..factory_11`, 8 signals each) match the M3.1 baseline **bit-for-bit** in both `Standard` (`5,181` metrics, `96` WAVs, `0` changes) and `High` (`5,217` metrics, `96` WAVs, `0` changes) — see [factory-regression.csv](file:///C:/progs/pico/pico2vibe/docs/regression/m4/factory-regression.csv).
+- **Static sonic identity**: `dsp_validate` renders across all 12 factory presets (`factory_0..factory_11`, 8 signals each) match the M3.1 baseline **bit-for-bit** in both `Standard` (`5,181` metrics, `96` WAVs, `0` changes) and `High` (`5,217` metrics, `96` WAVs, `0` changes) — see [factory-regression.csv](regression/m4/factory-regression.csv).
 - **Project & A/B state**: Existing version 1 XML state blobs and pre-versioned/partial states restore deterministically with missing parameters populated from declared defaults and invalid/NaN values sanitized. Global `bypass` and `quality` remain preserved across A/B switches and factory presets and stored at top level in session state.
 - **Standalone / WASM / RP2350**: Core `Vibe` single-instance memory layout and DSP behavior remain intact for WebAssembly (`build/m4/wasm/vibe_wasm.{js,wasm}`) and RP2350 firmware (`build/m4/firmware/univibe_rp2350_dma.elf`), with zero `-Wdouble-promotion` warnings and `+0 B` static RAM increase.
 
@@ -212,7 +213,7 @@ Recorded in [memory-summary.csv](file:///C:/progs/pico/pico2vibe/docs/regression
 
 ## 14. Remaining Limitations
 
-1. **ThreadSanitizer availability on Windows MinGW**: Local host builds (`x86_64-w64-windows-gnu`, g++ 14.2.0 / clang++ 19.1.1) lack `-fsanitize=thread` runtime support, and no WSL distro is installed locally. Multi-threaded correctness was stress-tested locally using `coherent_param_sync_test` (`100,000` concurrent producer batches, `314,567` consumer reads, `0` torn snapshots) and `state_restore_stress_test` (`471` audio blocks concurrently with `800` preset/A/B/quality/state-restore operations) without relying on stress tests alone as proof of race freedom; a dedicated Linux GCC `-fsanitize=thread` job step was added to [`.github/workflows/main.yml`](file:///C:/progs/pico/pico2vibe/.github/workflows/main.yml) to execute TSan in CI.
+1. **ThreadSanitizer availability on Windows MinGW**: Local host builds (`x86_64-w64-windows-gnu`, g++ 14.2.0 / clang++ 19.1.1) lack `-fsanitize=thread` runtime support, and no WSL distro is installed locally. Multi-threaded correctness was stress-tested locally using `coherent_param_sync_test` (`100,000` concurrent producer batches, `314,567` consumer reads, `0` torn snapshots) and `state_restore_stress_test` (`471` audio blocks concurrently with `800` preset/A/B/quality/state-restore operations) without relying on stress tests alone as proof of race freedom; a dedicated Linux GCC `-fsanitize=thread` job step was added to [`.github/workflows/main.yml`](../.github/workflows/main.yml) to execute TSan in CI.
 2. **Host tempo ramps**: Under extreme tempo automation ramps (`90 BPM/s`), the host updates transport BPM discretely at callback boundaries, producing `-60.2665 dB` relative RMS difference between `64` and `2048`-biased partitions (`64` vs `512` samples) rather than `-300 dB`, since exact sub-block tempo trajectory inside future blocks is unknown to VST3 callbacks.
 3. **RP2350 hardware runtime**: Firmware compilation, linking, zero `-Wdouble-promotion` warnings, and static ELF symbol/RAM footprint (`univibe` = `6156` B, `.bss` = `11428` B) were verified locally; on-device RP2350 cycle profiling was not measured on hardware during M4.
 4. **Deferred M5–M7 work**: Optical recalibration, Reference/Studio switch, factory loudness normalization (`ratio = 1.61744` observed in smoke test), new nonlinear/oversampling models, new controls, and UI redesign remain out of scope for M4.
@@ -230,7 +231,14 @@ build/m4/desktop_after/quality_silence_history_test.exe --csv docs/regression/m4
 build/m4/desktop_after/quality_transition_test.exe --csv docs/regression/m4/quality-transition.csv
 build/m4/desktop_after/coherent_param_sync_test.exe
 
-# 2. Verify bit-identical static factory renders (Standard & High)
+# 2. Build frozen M3.1 baseline (4b79c00893a43f90ecc76fc24e66a96324d70e8e), render Standard & High baselines, and compare bit-identical M4 renders
+git worktree add build/m4/baseline_src 4b79c00893a43f90ecc76fc24e66a96324d70e8e
+cmake -S build/m4/baseline_src/desktop_tools -B build/m4/desktop_before -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/m4/desktop_before --parallel 4
+build/m4/desktop_before/dsp_validate.exe --out-dir build/m4/baseline/standard --quality standard --preset factory_0 --preset factory_1 --preset factory_2 --preset factory_3 --preset factory_4 --preset factory_5 --preset factory_6 --preset factory_7 --preset factory_8 --preset factory_9 --preset factory_10 --preset factory_11
+build/m4/desktop_before/dsp_validate.exe --out-dir build/m4/baseline/high --quality high --preset factory_0 --preset factory_1 --preset factory_2 --preset factory_3 --preset factory_4 --preset factory_5 --preset factory_6 --preset factory_7 --preset factory_8 --preset factory_9 --preset factory_10 --preset factory_11
+git worktree remove build/m4/baseline_src
+
 build/m4/desktop_after/dsp_validate.exe --out-dir build/m4/after/standard --quality standard --preset factory_0 --preset factory_1 --preset factory_2 --preset factory_3 --preset factory_4 --preset factory_5 --preset factory_6 --preset factory_7 --preset factory_8 --preset factory_9 --preset factory_10 --preset factory_11
 build/m4/desktop_after/dsp_validate.exe --out-dir build/m4/after/high --quality high --preset factory_0 --preset factory_1 --preset factory_2 --preset factory_3 --preset factory_4 --preset factory_5 --preset factory_6 --preset factory_7 --preset factory_8 --preset factory_9 --preset factory_10 --preset factory_11
 python desktop_tools/scripts/compare_regression.py build/m4/baseline/standard build/m4/after/standard build/m4/compare_standard

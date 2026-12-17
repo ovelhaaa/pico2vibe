@@ -1,35 +1,35 @@
 Test project C:/progs/pico/pico2vibe/build/m4/desktop_after
       Start  1: silence_invariant_active
- 1/15 Test  #1: silence_invariant_active ..............   Passed    1.02 sec
+ 1/15 Test  #1: silence_invariant_active ..............   Passed    0.94 sec
       Start  2: silence_invariant_feedback_off
- 2/15 Test  #2: silence_invariant_feedback_off ........   Passed    1.04 sec
+ 2/15 Test  #2: silence_invariant_feedback_off ........   Passed    0.92 sec
       Start  3: silence_invariant_modulation_frozen
- 3/15 Test  #3: silence_invariant_modulation_frozen ...   Passed    0.83 sec
+ 3/15 Test  #3: silence_invariant_modulation_frozen ...   Passed    0.78 sec
       Start  4: phase_notch_test
- 4/15 Test  #4: phase_notch_test ......................   Passed    1.57 sec
+ 4/15 Test  #4: phase_notch_test ......................   Passed    1.34 sec
       Start  5: block_size_invariance_test
- 5/15 Test  #5: block_size_invariance_test ............   Passed    0.06 sec
+ 5/15 Test  #5: block_size_invariance_test ............   Passed    0.08 sec
       Start  6: greybox_stage_test
- 6/15 Test  #6: greybox_stage_test ....................   Passed    0.10 sec
+ 6/15 Test  #6: greybox_stage_test ....................   Passed    0.05 sec
       Start  7: output_conditioner_test
- 7/15 Test  #7: output_conditioner_test ...............   Passed    0.06 sec
+ 7/15 Test  #7: output_conditioner_test ...............   Passed    0.05 sec
       Start  8: optical_model_test
- 8/15 Test  #8: optical_model_test ....................   Passed    4.65 sec
+ 8/15 Test  #8: optical_model_test ....................   Passed    3.84 sec
       Start  9: nonlinear_test
- 9/15 Test  #9: nonlinear_test ........................   Passed    0.96 sec
+ 9/15 Test  #9: nonlinear_test ........................   Passed    0.86 sec
       Start 10: nonlinear_analyzer_self_test
-10/15 Test #10: nonlinear_analyzer_self_test ..........   Passed    0.05 sec
+10/15 Test #10: nonlinear_analyzer_self_test ..........   Passed    0.07 sec
       Start 11: low_latency_state_test
-11/15 Test #11: low_latency_state_test ................   Passed   40.32 sec
+11/15 Test #11: low_latency_state_test ................   Passed   41.75 sec
       Start 12: low_latency_extreme_test
-12/15 Test #12: low_latency_extreme_test ..............   Passed   25.99 sec
+12/15 Test #12: low_latency_extreme_test ..............   Passed   26.59 sec
       Start 13: quality_silence_history_test
-13/15 Test #13: quality_silence_history_test ..........   Passed    0.60 sec
+13/15 Test #13: quality_silence_history_test ..........   Passed    0.62 sec
       Start 14: quality_transition_test
-14/15 Test #14: quality_transition_test ...............   Passed  108.22 sec
+14/15 Test #14: quality_transition_test ...............   Passed  113.36 sec
       Start 15: coherent_param_sync_test
-15/15 Test #15: coherent_param_sync_test ..............   Passed    0.11 sec
+15/15 Test #15: coherent_param_sync_test ..............   Passed    0.16 sec
 
 100% tests passed, 0 tests failed out of 15
 
-Total Test time (real) = 185.63 sec
+Total Test time (real) = 191.47 sec

@@ -17,6 +17,10 @@ struct TransitionMetrics {
     double transitionWindowRms = 0.0;
     double peakOutput = 0.0;
     double finalTransportPhase = -1.0;
+    int fadeBlocksObserved = 0;
+    double maxFadeActivePhaseErr = 0.0;
+    double maxFadeIncomingPhaseErr = 0.0;
+    double maxPostFadePhaseErr = 0.0;
 };
 
 enum class InputSignal { Sine220, ChordMultitone, Silence };
@@ -78,8 +82,10 @@ TransitionMetrics measurePresetSwitch(int fromPreset,
     if (withPlayHead) {
         setParameter(proc, "tempo_sync", 1.0f);
         setParameter(proc, "phase_lock", 1.0f);
+        setParameter(proc, "drift_amount", 0.0f);
         setParameter(controlProc, "tempo_sync", 1.0f);
         setParameter(controlProc, "phase_lock", 1.0f);
+        setParameter(controlProc, "drift_amount", 0.0f);
     }
 
     TransitionMetrics m {};
@@ -116,7 +122,8 @@ TransitionMetrics measurePresetSwitch(int fromPreset,
             const float r = buf.getSample(1, i);
             const float cl = ctrlBuf.getSample(0, i);
             const float cr = ctrlBuf.getSample(1, i);
-            require(std::isfinite(l) && std::isfinite(r), "non-finite sample during transition");
+            require(std::isfinite(l) && std::isfinite(r) && std::isfinite(cl) && std::isfinite(cr),
+                    "non-finite sample during transition");
             const double d = std::max(std::abs(l - prevL), std::abs(r - prevR));
             const double cd = std::max(std::abs(cl - ctrlPrevL), std::abs(cr - ctrlPrevR));
             m.peakOutput = std::max(m.peakOutput, std::max(static_cast<double>(std::abs(l)), static_cast<double>(std::abs(r))));
@@ -132,6 +139,21 @@ TransitionMetrics measurePresetSwitch(int fromPreset,
             prevR = r;
             ctrlPrevL = cl;
             ctrlPrevR = cr;
+        }
+        if (withPlayHead) {
+            const double blockStartPpq = (static_cast<double>(b * bs) / sr) * (120.0 / 60.0);
+            double expectedEndPhase = blockStartPpq + static_cast<double>(bs - 1) * (120.0 / (60.0 * sr));
+            expectedEndPhase -= std::floor(expectedEndPhase);
+            const float activeP = proc.getActiveDspPhaseForTesting();
+            const float incomingP = proc.getIncomingDspPhaseForTesting();
+            if (b >= switchBlock && incomingP >= 0.0f) {
+                ++m.fadeBlocksObserved;
+                m.maxFadeActivePhaseErr = std::max(m.maxFadeActivePhaseErr, circularPhaseDiff(activeP, expectedEndPhase));
+                m.maxFadeIncomingPhaseErr = std::max(m.maxFadeIncomingPhaseErr, circularPhaseDiff(incomingP, expectedEndPhase));
+            } else if (b > switchBlock + 20) {
+                require(incomingP < 0.0f, "voicing crossfade failed to complete");
+                m.maxPostFadePhaseErr = std::max(m.maxPostFadePhaseErr, circularPhaseDiff(activeP, expectedEndPhase));
+            }
         }
     }
     m.transitionWindowRms = std::sqrt(winSq / std::max(1, winCount));
@@ -220,6 +242,8 @@ int main(int argc, char** argv) {
                 proc.processBlock(buf, midi);
                 for (int i = 0; i < 128; ++i) {
                     const float l = buf.getSample(0, i);
+                    const float r = buf.getSample(1, i);
+                    require(std::isfinite(l) && std::isfinite(r), "non-finite sample during same-voicing edit");
                     const double d = std::abs(l - prev);
                     m.peakOutput = std::max(m.peakOutput, static_cast<double>(std::abs(l)));
                     if (b >= 120 && b < 128) m.transitionMaxDelta = std::max(m.transitionMaxDelta, d);
@@ -286,6 +310,24 @@ int main(int argc, char** argv) {
             proc.selectComparisonSlot(0);
             requireNear(getParameterValue(proc, "quality"), 2.0f, 0.0, "A/B failed to preserve global quality");
             requireNear(getParameterValue(proc, "bypass"), 1.0f, 0.0, "A/B failed to preserve global bypass");
+
+            // Verify zero-sample mid-fade reversal cancels cleanly without lingering fade
+            setParameter(proc, "bypass", 0.0f);
+            setParameter(proc, "voicing", 0.0f);
+            for (int b = 0; b < 4; ++b) {
+                juce::AudioBuffer<float> buf(2, 128);
+                fillInputBuffer(buf, InputSignal::Sine220, static_cast<int64_t>(b) * 128, 48000.0);
+                juce::MidiBuffer midi;
+                proc.processBlock(buf, midi);
+            }
+            juce::AudioBuffer<float> zeroBuf(2, 0);
+            juce::MidiBuffer emptyMidi;
+            setParameter(proc, "voicing", 6.0f);
+            proc.processBlock(zeroBuf, emptyMidi);
+            require(proc.getIncomingDspPhaseForTesting() >= 0.0f, "expected pending crossfade after voicing change");
+            setParameter(proc, "voicing", 0.0f);
+            proc.processBlock(zeroBuf, emptyMidi);
+            require(proc.getIncomingDspPhaseForTesting() < 0.0f, "zero-sample reversal failed to cancel fade");
         }
 
         // 7. Loading project/preset BEFORE first playback must NOT crossfade from default preset
@@ -310,17 +352,25 @@ int main(int argc, char** argv) {
             double maxDiff = 0.0;
             for (int ch = 0; ch < 2; ++ch) {
                 for (int i = 0; i < 256; ++i) {
-                    maxDiff = std::max(maxDiff, static_cast<double>(std::abs(b1.getSample(ch, i) - b2.getSample(ch, i))));
+                    const float s1 = b1.getSample(ch, i);
+                    const float s2 = b2.getSample(ch, i);
+                    require(std::isfinite(s1) && std::isfinite(s2), "non-finite sample during pre-playback load check");
+                    maxDiff = std::max(maxDiff, static_cast<double>(std::abs(s1 - s2)));
                 }
             }
             require(maxDiff < 1.0e-6, "pre-playback preset load triggered unwanted crossfade from default preset");
         }
 
-        // 8. Transport sync coherence during transition
+        // 8. Transport sync coherence during transition (DSP phase during fade & after completion)
         {
             const auto mt = measurePresetSwitch(0, 6, InputSignal::Sine220, -1.0f, false, true);
             require(mt.finalTransportPhase >= 0.0 && mt.finalTransportPhase < 1.0,
                     "transport phase lost coherence across preset transition");
+            require(mt.fadeBlocksObserved > 0, "did not observe active crossfade blocks");
+            require(mt.maxFadeActivePhaseErr < 1.0e-4 && mt.maxFadeIncomingPhaseErr < 1.0e-4,
+                    "DSP active/incoming slot phase diverged during voicing crossfade");
+            require(mt.maxPostFadePhaseErr < 1.0e-4,
+                    "DSP phase diverged after voicing crossfade completed");
         }
 
         std::cout << "preset_transition_test passed\n";

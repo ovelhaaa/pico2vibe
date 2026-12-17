@@ -135,6 +135,20 @@ int main() {
             throw std::runtime_error("Consumer observed torn intermediate snapshot during concurrent batch publish");
         }
 
+        // Verify preserveLiveGlobals flag survives batch publication coherently during active batch
+        {
+            AudioParamSnapshot liveGlobalsSnap = makePatternSnap(kPatterns[1]);
+            liveGlobalsSnap.preserveLiveGlobals = true;
+            sync.beginBatchPublish(liveGlobalsSnap);
+            const auto observedMidBatch = sync.readCoherent([&](AudioParamSnapshot& out) noexcept {
+                out = initSnap;
+            });
+            sync.endBatchPublish();
+            if (!observedMidBatch.preserveLiveGlobals || observedMidBatch.voicing != kPatterns[1].voicing) {
+                throw std::runtime_error("CoherentParamSync failed to preserve batch metadata while batchEpoch was odd");
+            }
+        }
+
         std::cout << "coherent_param_sync_test passed: producer_batches=" << producerWrites.load()
                   << " consumer_reads=" << consumerReads.load() << "\n";
         return 0;

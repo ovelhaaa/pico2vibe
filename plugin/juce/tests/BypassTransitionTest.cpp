@@ -64,7 +64,9 @@ int main(int argc, char** argv) {
                 if (b >= settledStart) {
                     for (int ch = 0; ch < 2; ++ch) {
                         for (int i = 0; i < 64; ++i) {
-                            dryErr = std::max(dryErr, static_cast<double>(std::abs(buf.getSample(ch, i) - dry.getSample(ch, i))));
+                            const float s = buf.getSample(ch, i);
+                            require(std::isfinite(s), "non-finite sample during settled bypass");
+                            dryErr = std::max(dryErr, static_cast<double>(std::abs(s - dry.getSample(ch, i))));
                         }
                     }
                 }
@@ -85,7 +87,9 @@ int main(int argc, char** argv) {
                 proc.processBlock(buf, midi);
                 for (int ch = 0; ch < 2; ++ch) {
                     for (int i = 0; i < 64; ++i) {
-                        obsoletePeak = std::max(obsoletePeak, static_cast<double>(std::abs(buf.getSample(ch, i))));
+                        const float s = buf.getSample(ch, i);
+                        require(std::isfinite(s), "non-finite sample after un-bypass onto silence");
+                        obsoletePeak = std::max(obsoletePeak, static_cast<double>(std::abs(s)));
                     }
                 }
             }
@@ -112,8 +116,14 @@ int main(int argc, char** argv) {
                 ref.processBlock(b2, midi);
                 if (b >= 300) {
                     for (int i = 0; i < 64; ++i) {
-                        sumProc += static_cast<double>(b1.getSample(0, i)) * b1.getSample(0, i);
-                        sumRef += static_cast<double>(b2.getSample(0, i)) * b2.getSample(0, i);
+                        const float p0 = b1.getSample(0, i);
+                        const float p1 = b1.getSample(1, i);
+                        const float r0 = b2.getSample(0, i);
+                        const float r1 = b2.getSample(1, i);
+                        require(std::isfinite(p0) && std::isfinite(p1) && std::isfinite(r0) && std::isfinite(r1),
+                                "non-finite sample after bypass resume");
+                        sumProc += static_cast<double>(p0) * p0;
+                        sumRef += static_cast<double>(r0) * r0;
                     }
                 }
             }
@@ -181,7 +191,10 @@ int main(int argc, char** argv) {
                     juce::MidiBuffer midi;
                     proc.processBlock(buf, midi);
                     for (int i = 0; i < n; ++i) {
-                        const float a = std::max(std::abs(buf.getSample(0, i)), std::abs(buf.getSample(1, i)));
+                        const float l = buf.getSample(0, i);
+                        const float r = buf.getSample(1, i);
+                        require(std::isfinite(l) && std::isfinite(r), "non-finite tail sample");
+                        const float a = std::max(std::abs(l), std::abs(r));
                         if (a > 1.0e-3f) last60 = pos + i;
                         if (a > 1.0e-4f) last80 = pos + i;
                         if (a > 1.58489e-5f) last96 = pos + i;

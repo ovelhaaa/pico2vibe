@@ -29,9 +29,11 @@ remains the fallback for hosts that do not expose tempo, while Tempo Division se
 beats per LFO cycle. Rate remains the active control when sync is disabled.
 
 Transport Phase Lock maintains a continuous sample-accurate host phase trajectory
-independent of host buffer size, separating creative `Drift` as a zero-mean offset and
-chasing minor host discrepancies smoothly without boundary snaps. Disabling it or
-providing stopped/invalid transport keeps free-running phase smoothly.
+across contiguous playback independent of host buffer size, separating creative `Drift`
+as a zero-mean offset and chasing minor host discrepancies smoothly without boundary snaps.
+Resuming playback, backward PPQ wraps/loops, forward seeks, or large phase jumps can
+snap the LFO directly to the host phase, while disabling Phase Lock or providing
+stopped/invalid transport continues free-running phase smoothly.
 
 With `BUILD_TESTING=ON`, CTest runs 9 JUCE suites covering the smoke test (BPM/PPQ reads,
 loop/seek wrapping, stopped/missing transport fallbacks, versioned/legacy state restore,

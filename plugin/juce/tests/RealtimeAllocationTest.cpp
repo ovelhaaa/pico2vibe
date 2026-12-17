@@ -144,11 +144,13 @@ int main() {
         require(monoProc.setBusesLayout(layout), "mono layout rejected");
         monoProc.prepareToPlay(48000.0, 64);
         fill(monoBuf);
+        std::size_t monoAllocs = 0;
         {
             ScopedAllocGuard guard;
             monoProc.processBlock(monoBuf, midi);
-            require(guard.count() == 0u, "allocation in mono processBlock");
+            monoAllocs = guard.count();
         }
+        require(monoAllocs == 0u, "allocation in mono processBlock");
 
         std::cout << "realtime_allocation_test passed: 0 heap allocations inside processBlock\n";
         return 0;

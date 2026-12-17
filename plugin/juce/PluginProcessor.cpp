@@ -365,6 +365,8 @@ void Pico2VibeAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlo
 
     hostTempoBpm.store(0.0f, std::memory_order_relaxed);
     transportPhase.store(-1.0f, std::memory_order_relaxed);
+    activeDspPhase.store(0.0f, std::memory_order_relaxed);
+    incomingDspPhase.store(-1.0f, std::memory_order_relaxed);
     outputMeterLeft.store(0.0f, std::memory_order_relaxed);
     outputMeterRight.store(0.0f, std::memory_order_relaxed);
 }
@@ -458,18 +460,30 @@ void Pico2VibeAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
         const size_t activeIdx = static_cast<size_t>(dsp->activeSlot);
         const int incomingSlot = 1 - dsp->activeSlot;
         if (snap.voicing == dsp->slotVoicing[activeIdx]) {
-            // Returning mid-fade to the outgoing voicing: reverse smoothly without click.
-            dsp->activeSlot = incomingSlot;
-            dsp->crossfadePos = std::max(0, dsp->crossfadeLength - dsp->crossfadePos);
+            const int reversedPos = dsp->crossfadeLength - dsp->crossfadePos;
+            if (reversedPos >= dsp->crossfadeLength) {
+                // Zero samples of the incoming slot were mixed; cancel fade immediately.
+                dsp->crossfadeActive = false;
+                dsp->crossfadePos = 0;
+            } else {
+                // Returning mid-fade to the outgoing voicing: reverse smoothly without click.
+                dsp->activeSlot = incomingSlot;
+                dsp->crossfadePos = std::max(0, reversedPos);
+            }
         }
         const size_t curActive = static_cast<size_t>(dsp->activeSlot);
-        const size_t curIncoming = static_cast<size_t>(1 - dsp->activeSlot);
-        for (size_t s : { curActive, curIncoming }) {
-            if (dsp->slotQuality[s] != snap.quality) {
-                dsp->vibes[s].set_quality_mode(static_cast<VibeQualityMode>(snap.quality));
-                dsp->slotQuality[s] = snap.quality;
+        if (dsp->slotQuality[curActive] != snap.quality) {
+            dsp->vibes[curActive].set_quality_mode(static_cast<VibeQualityMode>(snap.quality));
+            dsp->slotQuality[curActive] = snap.quality;
+        }
+        dsp->vibes[curActive].set_user_params(userParams);
+        if (dsp->crossfadeActive) {
+            const size_t curIncoming = static_cast<size_t>(1 - dsp->activeSlot);
+            if (dsp->slotQuality[curIncoming] != snap.quality) {
+                dsp->vibes[curIncoming].set_quality_mode(static_cast<VibeQualityMode>(snap.quality));
+                dsp->slotQuality[curIncoming] = snap.quality;
             }
-            dsp->vibes[s].set_user_params(userParams);
+            dsp->vibes[curIncoming].set_user_params(userParams);
         }
     }
 
@@ -526,7 +540,16 @@ void Pico2VibeAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
         }
     }
 
+    auto publishPhaseTelemetry = [&]() {
+        const size_t activeSlotIdx = static_cast<size_t>(dsp->activeSlot);
+        activeDspPhase.store(dsp->vibes[activeSlotIdx].lfo_phase(), std::memory_order_relaxed);
+        incomingDspPhase.store(
+            dsp->crossfadeActive ? dsp->vibes[static_cast<size_t>(1 - dsp->activeSlot)].lfo_phase() : -1.0f,
+            std::memory_order_relaxed);
+    };
+
     if (totalFrames <= 0 || channels <= 0) {
+        publishPhaseTelemetry();
         outputMeterLeft.store(0.0f, std::memory_order_relaxed);
         outputMeterRight.store(0.0f, std::memory_order_relaxed);
         return;
@@ -661,6 +684,7 @@ void Pico2VibeAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
         blockPeakR = blockPeakL;
     }
 
+    publishPhaseTelemetry();
     outputMeterLeft.store(juce::jlimit(0.0f, 1.0f, blockPeakL), std::memory_order_relaxed);
     outputMeterRight.store(juce::jlimit(0.0f, 1.0f, blockPeakR), std::memory_order_relaxed);
 }
@@ -778,8 +802,10 @@ bool Pico2VibeAudioProcessor::restoreSoundState(
     }
 
     const auto nextSnap = extractSnapshotFromState(restoredState, fallback, parameters);
+    auto publishedSnap = nextSnap;
+    publishedSnap.preserveLiveGlobals = preserveGlobalControls;
     ScopedProgramTrackingSuppress suppress(suppressProgramTrackingCount);
-    paramSync.beginBatchPublish(nextSnap);
+    paramSync.beginBatchPublish(publishedSnap);
     parameters.replaceState(restoredState);
     forceParameterValuesFromState(restoredState, parameters);
     currentProgram.store(restoredProgram, std::memory_order_relaxed);
@@ -862,6 +888,14 @@ int Pico2VibeAudioProcessor::getComparisonSlot() const {
     return currentComparisonSlot.load(std::memory_order_relaxed);
 }
 
+float Pico2VibeAudioProcessor::getActiveDspPhaseForTesting() const noexcept {
+    return activeDspPhase.load(std::memory_order_relaxed);
+}
+
+float Pico2VibeAudioProcessor::getIncomingDspPhaseForTesting() const noexcept {
+    return incomingDspPhase.load(std::memory_order_relaxed);
+}
+
 void Pico2VibeAudioProcessor::selectComparisonSlot(int slot) {
     const int selectedSlot = juce::jlimit(0, 1, slot);
     bool switched = false;
@@ -914,9 +948,18 @@ AudioParamSnapshot Pico2VibeAudioProcessor::buildRawSnapshot() const noexcept {
 }
 
 AudioParamSnapshot Pico2VibeAudioProcessor::readCoherentSnapshot() noexcept {
-    return paramSync.readCoherent([this](AudioParamSnapshot& outSnap) noexcept {
+    auto snap = paramSync.readCoherent([this](AudioParamSnapshot& outSnap) noexcept {
         outSnap = buildRawSnapshot();
     });
+    if (snap.preserveLiveGlobals) {
+        snap.quality = juce::jlimit(
+            0, 2,
+            qualityParamPtr != nullptr ? juce::roundToInt(qualityParamPtr->load(std::memory_order_relaxed)) : snap.quality);
+        if (bypassParamPtr != nullptr) {
+            snap.bypass = (bypassParamPtr->load(std::memory_order_relaxed) >= 0.5f);
+        }
+    }
+    return snap;
 }
 
 Pico2VibeAudioProcessor::HostTransportInfo Pico2VibeAudioProcessor::queryHostTransport() const {
@@ -955,6 +998,7 @@ void Pico2VibeAudioProcessor::applyFactoryPreset(int index) {
     auto snap = buildRawSnapshot();
     snap.voicing = static_cast<int>(preset.voicing);
     snap.phaseLock = true;
+    snap.preserveLiveGlobals = true;
     for (uint32_t i = 0; i < vibe_param_count(); ++i) {
         snap.vibeParams[i] = pluginDefaultFor(paramIdFromIndex(i));
     }

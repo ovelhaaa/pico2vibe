@@ -81,17 +81,27 @@ struct StereoBuffer {
     std::vector<float> right;
 };
 
+inline double circularPhaseDiff(double a, double b) {
+    double d = std::fmod(std::abs(a - b), 1.0);
+    if (d > 0.5) d = 1.0 - d;
+    return d;
+}
+
 inline double relativeRmsDiffDb(const StereoBuffer& a, const StereoBuffer& b, std::size_t startSample) {
     require(a.left.size() == b.left.size() && a.right.size() == b.right.size(), "size mismatch in relativeRmsDiffDb");
     double errSq = 0.0;
     double refSq = 0.0;
     for (std::size_t i = startSample; i < a.left.size(); ++i) {
+        require(std::isfinite(a.left[i]) && std::isfinite(a.right[i])
+                    && std::isfinite(b.left[i]) && std::isfinite(b.right[i]),
+                "non-finite sample in relativeRmsDiffDb at " + std::to_string(i));
         const double dl = static_cast<double>(a.left[i]) - static_cast<double>(b.left[i]);
         const double dr = static_cast<double>(a.right[i]) - static_cast<double>(b.right[i]);
         errSq += dl * dl + dr * dr;
         refSq += static_cast<double>(a.left[i]) * a.left[i]
                + static_cast<double>(a.right[i]) * a.right[i];
     }
+    require(std::isfinite(errSq) && std::isfinite(refSq), "non-finite accumulator in relativeRmsDiffDb");
     if (errSq <= 0.0) {
         return -300.0;
     }

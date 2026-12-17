@@ -105,6 +105,12 @@ int main() {
         std::thread c2(controlWorker, 3);
         c1.join();
         c2.join();
+        const auto waitDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        while (audioBlocks.load(std::memory_order_relaxed) < 101u
+               && !failure.load(std::memory_order_acquire)
+               && std::chrono::steady_clock::now() < waitDeadline) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
         stop.store(true, std::memory_order_release);
         audioThread.join();
 

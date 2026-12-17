@@ -97,23 +97,38 @@ int main(int argc, char** argv) {
         record("tempo_ramp_to_240", std::fmod(ppq, 1.0), delta,
                std::abs(proc.getHostTempoBpm() - 237.0f) < 0.01f && proc.getTransportPhase() >= 0.0f);
 
+        auto expectedEndPhase = [&](double startHostPhase, double bpm) {
+            double p = startHostPhase + static_cast<double>(bs - 1) * (bpm / (60.0 * sr));
+            p -= std::floor(p);
+            if (p < 0.0 || p >= 1.0) p = 0.0;
+            return p;
+        };
+
         // 3. Loop wrap backward (PPQ 4.5 -> 0.25)
         delta = runBlock(240.0, 0.25, true, true, "normal");
-        record("loop_wrap_backward", 0.25, delta, std::abs(proc.getTransportPhase() - 0.25f) < 1.0e-5f);
+        record("loop_wrap_backward", 0.25, delta,
+               std::abs(proc.getTransportPhase() - 0.25f) < 1.0e-5f
+                   && circularPhaseDiff(proc.getActiveDspPhaseForTesting(), expectedEndPhase(0.25, 240.0)) < 1.0e-4);
 
         // 4. Forward seek (PPQ jump +10.625)
         delta = runBlock(240.0, 10.625, true, false, "normal");
-        record("forward_seek", 0.625, delta, std::abs(proc.getTransportPhase() - 0.625f) < 1.0e-5f);
+        record("forward_seek", 0.625, delta,
+               std::abs(proc.getTransportPhase() - 0.625f) < 1.0e-5f
+                   && circularPhaseDiff(proc.getActiveDspPhaseForTesting(), expectedEndPhase(0.625, 240.0)) < 1.0e-4);
 
         // 5. Negative PPQ (count-in -1.25 -> phase 0.75)
         delta = runBlock(120.0, -1.25, true, false, "normal");
-        record("negative_ppq", 0.75, delta, std::abs(proc.getTransportPhase() - 0.75f) < 1.0e-5f);
+        record("negative_ppq", 0.75, delta,
+               std::abs(proc.getTransportPhase() - 0.75f) < 1.0e-5f
+                   && circularPhaseDiff(proc.getActiveDspPhaseForTesting(), expectedEndPhase(0.75, 120.0)) < 1.0e-4);
 
         // 6. Transport stop & restart
         delta = runBlock(120.0, 2.0, false, false, "normal");
         record("transport_stopped", -1.0, delta, proc.getTransportPhase() < 0.0f);
         delta = runBlock(120.0, 3.125, true, false, "normal");
-        record("transport_restart", 0.125, delta, std::abs(proc.getTransportPhase() - 0.125f) < 1.0e-5f);
+        record("transport_restart", 0.125, delta,
+               std::abs(proc.getTransportPhase() - 0.125f) < 1.0e-5f
+                   && circularPhaseDiff(proc.getActiveDspPhaseForTesting(), expectedEndPhase(0.125, 120.0)) < 1.0e-4);
 
         // 7. Missing PPQ fallback (keeps host BPM, releases phase lock cleanly)
         delta = runBlock(145.0, 0.0, true, false, "no_ppq");

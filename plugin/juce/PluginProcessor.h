@@ -58,6 +58,8 @@ public:
     float getTransportPhase() const;
     int getComparisonSlot() const;
     void selectComparisonSlot(int slot);
+    float getActiveDspPhaseForTesting() const noexcept;
+    float getIncomingDspPhaseForTesting() const noexcept;
 
 private:
     struct DspState;
@@ -102,6 +104,8 @@ private:
     std::atomic<float> outputMeterRight { 0.0f };
     std::atomic<float> hostTempoBpm { 0.0f };
     std::atomic<float> transportPhase { -1.0f };
+    std::atomic<float> activeDspPhase { 0.0f };
+    std::atomic<float> incomingDspPhase { -1.0f };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Pico2VibeAudioProcessor)
 };

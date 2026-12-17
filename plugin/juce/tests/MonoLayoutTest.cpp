@@ -91,7 +91,9 @@ int main(int argc, char** argv) {
                     monoProc.processBlock(bBuf, midi);
                     if (b >= 16) {
                         for (int i = 0; i < 256; ++i) {
-                            bypassErr = std::max(bypassErr, static_cast<double>(std::abs(bBuf.getSample(0, i) - dryCopy.getSample(0, i))));
+                            const float s = bBuf.getSample(0, i);
+                            require(std::isfinite(s), "non-finite sample in mono bypass");
+                            bypassErr = std::max(bypassErr, static_cast<double>(std::abs(s - dryCopy.getSample(0, i))));
                         }
                     }
                 }
@@ -127,6 +129,9 @@ int main(int argc, char** argv) {
                 }
                 juce::MidiBuffer midi;
                 monoProc.processBlock(buf, midi);
+                for (int i = 0; i < 128; ++i) {
+                    require(std::isfinite(buf.getSample(0, i)), "non-finite mono sample during width automation");
+                }
                 requireNear(monoProc.getOutputMeterLeft(), monoProc.getOutputMeterRight(), 1.0e-6,
                             "mono meters diverged during width automation");
             }

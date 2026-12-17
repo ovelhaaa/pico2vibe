@@ -13,6 +13,7 @@ struct AudioParamSnapshot {
     int quality = 1;
     bool bypass = false;
     bool phaseLock = true;
+    bool preserveLiveGlobals = false;
     std::array<float, kVibeParamCount> vibeParams {};
     uint64_t sequence = 0;
 };
