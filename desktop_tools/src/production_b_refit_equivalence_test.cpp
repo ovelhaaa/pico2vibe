@@ -8,14 +8,15 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
-#include <regex>
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
@@ -257,50 +258,267 @@ std::unordered_map<std::string, CapturedRef> load_baseline_bin(const fs::path& p
     return out;
 }
 
+struct JsonValue {
+    enum class Type { Null, Bool, Number, String, Array, Object };
+    Type type = Type::Null;
+    bool bool_val = false;
+    double num_val = 0.0;
+    std::string str_val;
+    std::vector<JsonValue> arr_val;
+    std::unordered_map<std::string, JsonValue> obj_val;
+};
+
+class JsonParser {
+public:
+    explicit JsonParser(const std::string& input) : s_(input) {}
+
+    JsonValue parse() {
+        skip_ws();
+        JsonValue val = parse_value();
+        skip_ws();
+        require(pos_ == s_.size(), "Unexpected trailing data in manifest JSON");
+        return val;
+    }
+
+private:
+    const std::string& s_;
+    size_t pos_ = 0;
+
+    void skip_ws() {
+        while (pos_ < s_.size() && std::isspace(static_cast<unsigned char>(s_[pos_]))) {
+            ++pos_;
+        }
+    }
+
+    char peek() const {
+        require(pos_ < s_.size(), "Unexpected end of manifest JSON");
+        return s_[pos_];
+    }
+
+    void expect(char ch) {
+        require(peek() == ch, std::string("Expected '") + ch + "' in manifest JSON");
+        ++pos_;
+    }
+
+    JsonValue parse_value() {
+        skip_ws();
+        const char ch = peek();
+        if (ch == '{') return parse_object();
+        if (ch == '[') return parse_array();
+        if (ch == '"') {
+            JsonValue v;
+            v.type = JsonValue::Type::String;
+            v.str_val = parse_string();
+            return v;
+        }
+        if (ch == 't') {
+            match_literal("true");
+            JsonValue v;
+            v.type = JsonValue::Type::Bool;
+            v.bool_val = true;
+            return v;
+        }
+        if (ch == 'f') {
+            match_literal("false");
+            JsonValue v;
+            v.type = JsonValue::Type::Bool;
+            v.bool_val = false;
+            return v;
+        }
+        if (ch == 'n') {
+            match_literal("null");
+            return JsonValue{};
+        }
+        if (ch == '-' || std::isdigit(static_cast<unsigned char>(ch))) {
+            return parse_number();
+        }
+        throw std::runtime_error(std::string("Unexpected character '") + ch + "' in manifest JSON");
+    }
+
+    void match_literal(const char* lit) {
+        const size_t len = std::strlen(lit);
+        require(s_.compare(pos_, len, lit) == 0, std::string("Invalid literal in manifest JSON, expected ") + lit);
+        pos_ += len;
+    }
+
+    std::string parse_string() {
+        expect('"');
+        std::string out;
+        while (pos_ < s_.size()) {
+            const char ch = s_[pos_++];
+            if (ch == '"') return out;
+            if (ch == '\\') {
+                require(pos_ < s_.size(), "Unterminated escape in manifest JSON string");
+                const char esc = s_[pos_++];
+                switch (esc) {
+                    case '"': out.push_back('"'); break;
+                    case '\\': out.push_back('\\'); break;
+                    case '/': out.push_back('/'); break;
+                    case 'b': out.push_back('\b'); break;
+                    case 'f': out.push_back('\f'); break;
+                    case 'n': out.push_back('\n'); break;
+                    case 'r': out.push_back('\r'); break;
+                    case 't': out.push_back('\t'); break;
+                    default: throw std::runtime_error("Unsupported escape sequence in manifest JSON string");
+                }
+            } else {
+                out.push_back(ch);
+            }
+        }
+        throw std::runtime_error("Unterminated string in manifest JSON");
+    }
+
+    JsonValue parse_number() {
+        const char* start = s_.c_str() + pos_;
+        char* end = nullptr;
+        const double val = std::strtod(start, &end);
+        require(end != start, "Invalid number in manifest JSON");
+        require(std::isfinite(val), "Non-finite number in manifest JSON");
+        pos_ = static_cast<size_t>(end - s_.c_str());
+        JsonValue v;
+        v.type = JsonValue::Type::Number;
+        v.num_val = val;
+        return v;
+    }
+
+    JsonValue parse_array() {
+        expect('[');
+        JsonValue v;
+        v.type = JsonValue::Type::Array;
+        skip_ws();
+        if (peek() == ']') {
+            ++pos_;
+            return v;
+        }
+        while (true) {
+            v.arr_val.push_back(parse_value());
+            skip_ws();
+            const char ch = peek();
+            if (ch == ']') {
+                ++pos_;
+                return v;
+            }
+            expect(',');
+        }
+    }
+
+    JsonValue parse_object() {
+        expect('{');
+        JsonValue v;
+        v.type = JsonValue::Type::Object;
+        skip_ws();
+        if (peek() == '}') {
+            ++pos_;
+            return v;
+        }
+        while (true) {
+            skip_ws();
+            std::string key = parse_string();
+            skip_ws();
+            expect(':');
+            JsonValue val = parse_value();
+            auto [it, inserted] = v.obj_val.emplace(std::move(key), std::move(val));
+            require(inserted, "Duplicate key in manifest JSON object: " + it->first);
+            skip_ws();
+            const char ch = peek();
+            if (ch == '}') {
+                ++pos_;
+                return v;
+            }
+            expect(',');
+        }
+    }
+};
+
+const JsonValue& json_field(const JsonValue& obj, const std::string& key, const std::string& ctx) {
+    require(obj.type == JsonValue::Type::Object, "Expected JSON object in " + ctx);
+    const auto it = obj.obj_val.find(key);
+    require(it != obj.obj_val.end(), "Manifest missing key '" + key + "' in " + ctx);
+    return it->second;
+}
+
+const std::string& json_string(const JsonValue& obj, const std::string& key, const std::string& ctx) {
+    const auto& v = json_field(obj, key, ctx);
+    require(v.type == JsonValue::Type::String, "Expected string for '" + key + "' in " + ctx);
+    return v.str_val;
+}
+
+double json_number(const JsonValue& obj, const std::string& key, const std::string& ctx) {
+    const auto& v = json_field(obj, key, ctx);
+    require(v.type == JsonValue::Type::Number && std::isfinite(v.num_val),
+            "Expected finite number for '" + key + "' in " + ctx);
+    return v.num_val;
+}
+
+std::array<double, 4> json_probe_array(const JsonValue& obj, const std::string& key, const std::string& ctx) {
+    const auto& v = json_field(obj, key, ctx);
+    require(v.type == JsonValue::Type::Array && v.arr_val.size() == 4u,
+            "Expected 4-element probe array for '" + key + "' in " + ctx);
+    std::array<double, 4> out{};
+    for (size_t i = 0; i < 4u; ++i) {
+        require(v.arr_val[i].type == JsonValue::Type::Number && std::isfinite(v.arr_val[i].num_val),
+                "Expected finite probe sample for '" + key + "[" + std::to_string(i) + "]' in " + ctx);
+        out[i] = v.arr_val[i].num_val;
+    }
+    return out;
+}
+
+UnivibeParams::QualityMode parse_quality_strict(const std::string& qstr, const std::string& case_id) {
+    if (qstr == "eco") return UnivibeParams::QualityMode::eco;
+    if (qstr == "standard") return UnivibeParams::QualityMode::standard;
+    if (qstr == "high") return UnivibeParams::QualityMode::high;
+    throw std::runtime_error("Unknown quality '" + qstr + "' in manifest case " + case_id);
+}
+
 void verify_manifest(const fs::path& manifest_path) {
     if (!fs::exists(manifest_path)) {
         throw std::runtime_error("Golden reference manifest not found: " + manifest_path.string());
     }
     std::ifstream in(manifest_path);
+    require(in.is_open(), "Cannot open golden reference manifest: " + manifest_path.string());
     const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    auto str_key = [&](const std::string& key) -> std::string {
-        std::smatch m;
-        const std::regex re("\"" + key + "\":\\s*\"([^\"]+)\"");
-        if (!std::regex_search(text, m, re)) throw std::runtime_error("Manifest missing key: " + key);
-        return m[1].str();
-    };
-    require(str_key("freeze_identifier") == pico2vibe::kProductionDspFreezeId, "Manifest freeze_identifier mismatch");
-    require(str_key("calibration_id") == pico2vibe::kProductionOpticalCalibrationId, "Manifest calibration_id mismatch");
-    require(str_key("fingerprint_varied") == pico2vibe::kProductionOpticalFingerprintVariedHex,
+    require(!in.bad(), "Error reading golden reference manifest: " + manifest_path.string());
+
+    const JsonValue root = JsonParser(text).parse();
+    require(root.type == JsonValue::Type::Object, "Manifest root must be a JSON object");
+    require(json_string(root, "freeze_identifier", "root") == pico2vibe::kProductionDspFreezeId,
+            "Manifest freeze_identifier mismatch");
+    require(json_string(root, "calibration_id", "root") == pico2vibe::kProductionOpticalCalibrationId,
+            "Manifest calibration_id mismatch");
+    require(json_string(root, "fingerprint_varied", "root") == pico2vibe::kProductionOpticalFingerprintVariedHex,
             "Manifest fingerprint_varied mismatch");
-    require(str_key("fingerprint_nominal") == pico2vibe::kProductionOpticalFingerprintNominalHex,
+    require(json_string(root, "fingerprint_nominal", "root") == pico2vibe::kProductionOpticalFingerprintNominalHex,
             "Manifest fingerprint_nominal mismatch");
 
-    // Verify all numerical golden cases in manifest
-    const std::regex case_re(
-        "\\{\\s*\"case_id\":\\s*\"([^\"]+)\",\\s*\"group\":\\s*\"([^\"]+)\",\\s*\"signal\":\\s*\"([^\"]+)\","
-        "\\s*\"sample_rate_hz\":\\s*([0-9]+),\\s*\"quality\":\\s*\"([^\"]+)\","
-        "\\s*\"rms\":\\s*([-+0-9.eE]+),\\s*\"peak\":\\s*([-+0-9.eE]+),"
-        "\\s*\"dc_offset\":\\s*([-+0-9.eE]+),\\s*\"stereo_corr\":\\s*([-+0-9.eE]+),"
-        "\\s*\"lufs\":\\s*([-+0-9.eE]+)");
+    const auto& cases_val = json_field(root, "cases", "root");
+    require(cases_val.type == JsonValue::Type::Array, "Manifest 'cases' must be an array");
+
+    constexpr double kProbeSampleTol = 1.0e-5;
     int matched = 0;
-    for (std::sregex_iterator it(text.begin(), text.end(), case_re), end; it != end; ++it) {
-        const auto& m = *it;
-        const std::string grp_name = m[2].str();
-        const std::string sig_name = m[3].str();
-        const uint32_t sr = static_cast<uint32_t>(std::stoul(m[4].str()));
-        const std::string qstr = m[5].str();
-        const double exp_rms = std::stod(m[6].str());
-        const double exp_peak = std::stod(m[7].str());
-        const double exp_dc = std::stod(m[8].str());
-        const double exp_corr = std::stod(m[9].str());
-        const double exp_lufs = std::stod(m[10].str());
+    bool saw_192k = false;
+    for (size_t idx = 0; idx < cases_val.arr_val.size(); ++idx) {
+        const auto& cobj = cases_val.arr_val[idx];
+        const std::string ctx = "cases[" + std::to_string(idx) + "]";
+        const std::string case_id = json_string(cobj, "case_id", ctx);
+        const std::string grp_name = json_string(cobj, "group", case_id);
+        const std::string sig_name = json_string(cobj, "signal", case_id);
+        const double sr_num = json_number(cobj, "sample_rate_hz", case_id);
+        require(sr_num > 0.0 && std::floor(sr_num) == sr_num && sr_num <= 1000000.0,
+                "Invalid sample_rate_hz in manifest case " + case_id);
+        const uint32_t sr = static_cast<uint32_t>(sr_num);
+        const std::string qstr = json_string(cobj, "quality", case_id);
+        const auto qm = parse_quality_strict(qstr, case_id);
+        const double exp_rms = json_number(cobj, "rms", case_id);
+        const double exp_peak = json_number(cobj, "peak", case_id);
+        const double exp_dc = json_number(cobj, "dc_offset", case_id);
+        const double exp_corr = json_number(cobj, "stereo_corr", case_id);
+        const double exp_lufs = json_number(cobj, "lufs", case_id);
+        const auto probe_l = json_probe_array(cobj, "probe_samples_l", case_id);
+        const auto probe_r = json_probe_array(cobj, "probe_samples_r", case_id);
 
         const auto grp_it = std::find_if(control_groups().begin(), control_groups().end(),
             [&](const GroupSpec& g) { return g.name == grp_name; });
         require(grp_it != control_groups().end(), "Unknown group in manifest: " + grp_name);
-        const auto qm = (qstr == "eco") ? UnivibeParams::QualityMode::eco
-                      : (qstr == "standard" ? UnivibeParams::QualityMode::standard : UnivibeParams::QualityMode::high);
 
         StereoBuffer buf;
         buf.sample_rate = sr;
@@ -311,16 +529,35 @@ void verify_manifest(const fs::path& manifest_path) {
         const auto bm = pico2vibe_audio::analyze_basic_audio(buf, nullptr, true);
         const auto ld = pico2vibe_audio::measure_bs1770_loudness(buf);
 
-        require(std::abs(bm.rms - exp_rms) <= 1.0e-4, "Golden RMS mismatch on " + m[1].str());
-        require(std::abs(bm.peak - exp_peak) <= 1.0e-4, "Golden peak mismatch on " + m[1].str());
-        require(std::abs(bm.dc_offset - exp_dc) <= 1.0e-4, "Golden DC mismatch on " + m[1].str());
-        require(std::abs(bm.stereo_corr - exp_corr) <= 5.0e-4, "Golden stereo_corr mismatch on " + m[1].str());
-        if (ld.lufs_valid && exp_lufs > -100.0) {
-            require(std::abs(ld.lufs - exp_lufs) <= 0.05, "Golden LUFS mismatch on " + m[1].str());
+        require(std::abs(bm.rms - exp_rms) <= 1.0e-4, "Golden RMS mismatch on " + case_id);
+        require(std::abs(bm.peak - exp_peak) <= 1.0e-4, "Golden peak mismatch on " + case_id);
+        require(std::abs(bm.dc_offset - exp_dc) <= 1.0e-4, "Golden DC mismatch on " + case_id);
+        require(std::abs(bm.stereo_corr - exp_corr) <= 5.0e-4, "Golden stereo_corr mismatch on " + case_id);
+        if (exp_lufs > -100.0) {
+            require(ld.lufs_valid, "Golden LUFS invalid when valid measurement expected on " + case_id);
+            require(std::abs(ld.lufs - exp_lufs) <= 0.05, "Golden LUFS mismatch on " + case_id);
         }
+
+        const size_t n = buf.left.size();
+        require(n >= 4u && buf.right.size() == n, "Invalid rendered buffer length on " + case_id);
+        const std::array<size_t, 4> probe_indices = { 0u, n / 4u, n / 2u, (3u * n) / 4u };
+        for (size_t p = 0; p < probe_indices.size(); ++p) {
+            const size_t frame = probe_indices[p];
+            const double act_l = static_cast<double>(buf.left[frame]);
+            const double act_r = static_cast<double>(buf.right[frame]);
+            require(std::isfinite(act_l) && std::isfinite(act_r),
+                    "Non-finite rendered probe sample on " + case_id);
+            require(std::abs(act_l - probe_l[p]) <= kProbeSampleTol,
+                    "Golden probe_samples_l mismatch at index " + std::to_string(p) + " on " + case_id);
+            require(std::abs(act_r - probe_r[p]) <= kProbeSampleTol,
+                    "Golden probe_samples_r mismatch at index " + std::to_string(p) + " on " + case_id);
+        }
+
+        if (sr == 192000u) saw_192k = true;
         ++matched;
     }
     require(matched >= 10, "Too few golden cases verified from manifest");
+    require(saw_192k, "Manifest did not verify a 192 kHz golden render");
     std::cout << "[PASS] golden-reference-manifest verified (" << matched << " numerical cases)\n";
 }
 
@@ -348,8 +585,9 @@ int main(int argc, char** argv) {
                     pico2vibe::kProductionOpticalFingerprintVariedU64,
                 "Production B_REFIT fingerprint mismatch");
 
+        const bool verify_baseline = !baseline_bin.empty();
         std::unordered_map<std::string, CapturedRef> baseline_refs;
-        if (!baseline_bin.empty()) {
+        if (verify_baseline) {
             baseline_refs = load_baseline_bin(baseline_bin);
         }
 
@@ -399,15 +637,23 @@ int main(int argc, char** argv) {
                     + ": err=" + std::to_string(m.max_abs_err));
 
             double bin_err = -1.0;
-            if (!baseline_refs.empty() && !key_for_bin.empty()) {
+            if (verify_baseline && !key_for_bin.empty()) {
                 const std::string bin_key = key_for_bin + "|n=" + std::to_string(buf_prod.left.size());
                 auto it = baseline_refs.find(bin_key);
                 require(it != baseline_refs.end(), "Missing baseline binary key: " + bin_key);
-                require(it->second.left.size() == buf_prod.left.size(), "Baseline binary length mismatch");
+                require(it->second.left.size() == buf_prod.left.size()
+                            && it->second.right.size() == buf_prod.right.size(),
+                        "Baseline binary length mismatch");
                 bin_err = 0.0;
                 for (size_t i = 0; i < buf_prod.left.size(); ++i) {
-                    bin_err = std::max(bin_err, static_cast<double>(std::abs(buf_prod.left[i] - it->second.left[i])));
-                    bin_err = std::max(bin_err, static_cast<double>(std::abs(buf_prod.right[i] - it->second.right[i])));
+                    const float pl = buf_prod.left[i];
+                    const float pr = buf_prod.right[i];
+                    const float bl = it->second.left[i];
+                    const float br = it->second.right[i];
+                    require(std::isfinite(pl) && std::isfinite(pr) && std::isfinite(bl) && std::isfinite(br),
+                            "Non-finite audio sample in baseline binary comparison on " + key_for_bin);
+                    bin_err = std::max(bin_err, static_cast<double>(std::abs(pl - bl)));
+                    bin_err = std::max(bin_err, static_cast<double>(std::abs(pr - br)));
                 }
                 worst_baseline_err = std::max(worst_baseline_err, bin_err);
                 require(bin_err == 0.0,
@@ -569,6 +815,12 @@ int main(int argc, char** argv) {
 
         if (!manifest_path.empty()) {
             verify_manifest(manifest_path);
+        }
+
+        if (!export_csv.empty()) {
+            csv.flush();
+            csv.close();
+            require(static_cast<bool>(csv), "Failed writing/closing export CSV: " + export_csv.string());
         }
 
         std::cout << "[PASS] production_b_refit_equivalence_test (" << total_cases

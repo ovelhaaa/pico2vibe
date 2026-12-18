@@ -8,7 +8,6 @@ RotaryControlComponent::RotaryControlComponent(juce::AudioProcessorValueTreeStat
     : layoutMode(config.layoutMode) {
     setInterceptsMouseClicks(false, true);
     setWantsKeyboardFocus(false);
-    setAccessible(false);
 
     captionLabel.setText(config.label, juce::dontSendNotification);
     captionLabel.setJustificationType(

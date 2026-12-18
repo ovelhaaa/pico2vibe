@@ -15,7 +15,6 @@ public:
     ChassisContentComponent() {
         setInterceptsMouseClicks(false, true);
         setFocusContainerType(juce::Component::FocusContainerType::keyboardFocusContainer);
-        setAccessible(false);
     }
 
     void paint(juce::Graphics& g) override {

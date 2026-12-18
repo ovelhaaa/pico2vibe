@@ -8,7 +8,6 @@ RackPanelComponent::RackPanelComponent(const juce::String& title, int headerBarH
       headerHeight(headerBarHeight) {
     setInterceptsMouseClicks(false, true);
     setWantsKeyboardFocus(false);
-    setAccessible(false);
 }
 
 void RackPanelComponent::setTitleText(const juce::String& newTitle) {

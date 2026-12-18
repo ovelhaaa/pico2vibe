@@ -66,9 +66,9 @@ Canonical JSON & fingerprint manifests:
     - 6 control groups (`classic_pulse`, `slow_deep`, `medium_pulse`, `fast_rotary`, `vibrato`, `clean_shallow`) × 7 signals (`impulse`, `sine_440hz`, `sine_1khz`, `broadband_noise`, `multitone`, `transient_decay`, `silence_reactivation`) @ 44.1 kHz (`42/42` bit-exact, `0` error vs both live `exp` and pre-edit `ref.bin`).
     - 6 sample rates (`44100`, `48000`, `88200`, `96000`, `176400`, `192000 Hz`) on `classic_pulse` & `vibrato` × `sine_440hz` & `multitone` (`24/24` bit-exact, `0` error vs live & `ref.bin`).
     - 3 quality modes (`Eco`, `Standard`, `High`) on `classic_pulse` transient decay @ 48 kHz (`3/3` bit-exact, `0` error vs live & `ref.bin`).
-    - 9 block-size patterns (`1`, `16`, `32`, `64`, `128`, `256`, `512`, `1024`, and irregular `{1, 7, 13, 31, 64, 17, 128, 3, 256, 19, 512, 1024}`) @ 48 kHz High (`9/9` bit-exact, `0` error vs live).
+    - 9 block-size patterns (`1`, `16`, `32`, `64`, `128`, `256`, `512`, `1024`, and irregular `{5, 1, 17, 31, 2, 9, 23, 127}`) @ 48 kHz High (`9/9` bit-exact, `0` error vs live).
 - **JUCE VST3 Wrapper Equivalence (`production_calibration_test`)**:
-  - Verified bit-exact `maxErr = 0.0` between real `Pico2VibeAudioProcessor::processBlock()` (running `DspState` smoothing, `VibeOutputConditioner`, and production default `B_REFIT`) and independent experimental `G_studio_b_refit` reference across control groups (reading post-APVTS quantized float parameters for factory presets), sample rates `44100..192000 Hz`, block sizes `1..1024` + `127`, dual-`Vibe` voicing transitions, preset switches, reset/bypass/silence/state-restore persistence, and calibration fingerprint checks (`a13b23431654e7ab`).
+  - Verified bit-exact `maxErr = 0.0` audio equivalence between real `Pico2VibeAudioProcessor::processBlock()` (running `DspState` smoothing, `VibeOutputConditioner`, and production default `B_REFIT`) and independent experimental `G_studio_b_refit` reference across the 6 control groups at `44100 Hz` and block size `127` (reading post-APVTS quantized float parameters for factory presets), plus `B_REFIT` calibration fingerprint persistence (`a13b23431654e7ab`) across `prepareToPlay()` (`44100..192000 Hz`, block sizes `{1, 16, 32, 64, 127, 256, 512, 1024}`), dual-`Vibe` voicing transitions and mid-fade reversal, preset switches, quality/bypass/silence/state-restore persistence, and stereo editor audio invariance.
 
 ## 5. Spectral & Musical Characterization (`M4.1` vs `B_REFIT`)
 
@@ -107,27 +107,42 @@ Full 66-row measurements (separated strictly from perceptual interpretation) are
 ## 8. Reproduction Procedure & Golden Reference Policy
 
 ```powershell
-# Desktop analysis & regression tests (Release/Debug as configured)
-cmake -B build/m5-2/desktop -S . -DPICO2VIBE_BUILD_DESKTOP_TOOLS=ON -DPICO2VIBE_BUILD_VST_PLUGIN=OFF
+# Desktop analysis & regression tests (configure against desktop_tools/)
+cmake -B build/m5-2/desktop -S desktop_tools -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build/m5-2/desktop -j 4
 ctest --test-dir build/m5-2/desktop --output-on-failure
 
-# Strict runtime bounds verification build (-DPICO2VIBE_STRICT_RUNTIME_BOUNDS=1)
-cmake -B build/m5-2/desktop_bounds -S . -DPICO2VIBE_BUILD_DESKTOP_TOOLS=ON -DPICO2VIBE_BUILD_VST_PLUGIN=OFF -DPICO2VIBE_ENABLE_RUNTIME_BOUNDS=ON
+# Strict runtime bounds verification build (_GLIBCXX_ASSERTIONS on GCC/Clang)
+cmake -B build/m5-2/desktop_bounds -S desktop_tools -G Ninja -DCMAKE_BUILD_TYPE=Release -DPICO2VIBE_ENABLE_BOUNDS_CHECK=ON
 cmake --build build/m5-2/desktop_bounds -j 4
 ctest --test-dir build/m5-2/desktop_bounds --output-on-failure
 
-# Export/verify M5.2 equivalence CSV
-.\build\m5-2\desktop\desktop_tools\production_b_refit_equivalence_test.exe --export-csv docs/regression/m5-2/audio-equivalence.csv
+# Verify M5.2 equivalence against frozen manifest and write CSV to scratch (do NOT overwrite docs/regression/m5-2/)
+# To also verify against the pre-edit binary baseline from Section 4, check out origin revision 78d7594
+# in a separate worktree, capture the 69 G_studio_b_refit renders into build/m5-2/baseline/g_studio_b_refit_ref.bin
+# (format: "M51BRF1\0" header + length-prefixed key/n/left/right float32 records), and pass --verify-baseline-bin.
+New-Item -ItemType Directory -Path build/m5-2/scratch -Force | Out-Null
+.\build\m5-2\desktop\production_b_refit_equivalence_test.exe `
+  --manifest docs/regression/m5-2/golden-reference-manifest.json `
+  --verify-baseline-bin build/m5-2/baseline/g_studio_b_refit_ref.bin `
+  --export-csv build/m5-2/scratch/audio-equivalence-check.csv
+Compare-Object (Get-Content docs/regression/m5-2/audio-equivalence.csv) `
+               (Get-Content build/m5-2/scratch/audio-equivalence-check.csv)
 
-# JUCE VST3 build & CTest + pluginval
-cmake -B build/m5-2/vst -S . -DCMAKE_BUILD_TYPE=Release -DPICO2VIBE_BUILD_VST_PLUGIN=ON -DPICO2VIBE_BUILD_DESKTOP_TOOLS=ON -DPICO2VIBE_JUCE_DIR="C:/progs/vst/te2350/build/te2350-vst-ninja-net/_deps/juce-src"
+# JUCE VST3 build & CTest + pluginval (single-config Ninja Release)
+cmake -B build/m5-2/vst -S . -G Ninja -DCMAKE_BUILD_TYPE=Release `
+  -DPICO2VIBE_BUILD_FIRMWARE=OFF `
+  -DPICO2VIBE_BUILD_JUCE_PLUGIN=ON `
+  -DBUILD_TESTING=ON `
+  -DPICO2VIBE_JUCE_DIR="C:/progs/vst/te2350/build/te2350-vst-ninja-net/_deps/juce-src"
 cmake --build build/m5-2/vst -j 4
 ctest --test-dir build/m5-2/vst --output-on-failure
 .\build\m3-1\pluginval\pluginval.exe --validate-in-process --validate build/m5-2/vst/plugin/juce/Pico2VibePlugin_artefacts/Release/VST3/pico2vibe.vst3 --strictness-level 8 --timeout-ms 120000 --skip-gui-tests --random-seed 0x7f78bbf
 
 # RP2350 Release Firmware (requires $env:PICO_SDK_PATH)
-cmake -B build/m5-2/firmware -S . -G Ninja -DPICO2VIBE_BUILD_FIRMWARE=ON -DPICO2VIBE_BUILD_DESKTOP_TOOLS=OFF -DPICO2VIBE_BUILD_VST_PLUGIN=OFF
+cmake -B build/m5-2/firmware -S . -G Ninja -DCMAKE_BUILD_TYPE=Release `
+  -DPICO2VIBE_BUILD_FIRMWARE=ON `
+  -DPICO2VIBE_BUILD_JUCE_PLUGIN=OFF
 cmake --build build/m5-2/firmware -j 4
 ```
 

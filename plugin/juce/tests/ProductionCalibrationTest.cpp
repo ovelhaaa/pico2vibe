@@ -175,8 +175,15 @@ void testJuceWrapperEquivalenceVsExperimentalBRefit() {
 
             proc.processBlock(buf, midi);
             for (int i = 0; i < frames; ++i) {
-                maxErr = std::max(maxErr, static_cast<double>(std::abs(buf.getSample(0, i) - expL[static_cast<size_t>(i)])));
-                maxErr = std::max(maxErr, static_cast<double>(std::abs(buf.getSample(1, i) - expR[static_cast<size_t>(i)])));
+                const size_t si = static_cast<size_t>(i);
+                const float actL = buf.getSample(0, i);
+                const float actR = buf.getSample(1, i);
+                const float refL = expL[si];
+                const float refR = expR[si];
+                require(std::isfinite(actL) && std::isfinite(actR) && std::isfinite(refL) && std::isfinite(refR),
+                        "Non-finite audio sample in JUCE wrapper equivalence check");
+                maxErr = std::max(maxErr, static_cast<double>(std::abs(actL - refL)));
+                maxErr = std::max(maxErr, static_cast<double>(std::abs(actR - refR)));
             }
         }
         if (maxErr > 0.0) {
@@ -208,7 +215,7 @@ void testPersistenceAcrossAllTransitions() {
     juce::AudioBuffer<float> buf(2, 128);
     juce::MidiBuffer midi;
 
-    // Crossfades across all 16 voicings + mid-fade reversal
+    // Crossfades across all 16 voicings
     for (int v = 0; v < Pico2VibeAudioProcessor::voicingChoices().size(); ++v) {
         setParameter(proc, "voicing", static_cast<float>(v));
         for (int b = 0; b < 4; ++b) {
@@ -217,6 +224,35 @@ void testPersistenceAcrossAllTransitions() {
             verifyBRefitActive(proc, "voicing_" + std::to_string(v));
         }
     }
+
+    // Explicit mid-fade reversal check: voicing 0 -> 1 -> (1 callback) -> 0 before fade completes
+    setParameter(proc, "voicing", 0.0f);
+    for (int b = 0; b < 16; ++b) {
+        fillTestSignal(buf, b * 128, 48000.0);
+        proc.processBlock(buf, midi);
+    }
+    require(proc.getIncomingDspPhaseForTesting() < 0.0f, "Expected voicing 0 crossfade settled");
+    verifyBRefitActive(proc, "mid_fade_settled");
+
+    setParameter(proc, "voicing", 1.0f);
+    fillTestSignal(buf, 0, 48000.0);
+    proc.processBlock(buf, midi);
+    require(proc.getIncomingDspPhaseForTesting() >= 0.0f, "Expected active voicing crossfade");
+    verifyBRefitActive(proc, "mid_fade_start");
+
+    setParameter(proc, "voicing", 0.0f);
+    juce::AudioBuffer<float> reversalBuf(2, 64);
+    fillTestSignal(reversalBuf, 128, 48000.0);
+    proc.processBlock(reversalBuf, midi);
+    require(proc.getIncomingDspPhaseForTesting() >= 0.0f, "Expected reversed crossfade still in progress");
+    verifyBRefitActive(proc, "mid_fade_reversal");
+
+    for (int b = 0; b < 2; ++b) {
+        fillTestSignal(buf, 192 + b * 128, 48000.0);
+        proc.processBlock(buf, midi);
+    }
+    require(proc.getIncomingDspPhaseForTesting() < 0.0f, "Expected reversed crossfade to complete");
+    verifyBRefitActive(proc, "mid_fade_reversal_complete");
 
     // All 12 factory presets
     for (int p = 0; p < Pico2VibeAudioProcessor::customProgramIndex(); ++p) {
@@ -274,6 +310,9 @@ void testPersistenceAcrossAllTransitions() {
     proc.processBlock(buf, midi);
     verifyBRefitActive(proc, "ab_slot_a");
 
+    constexpr float kLegacyDepth = 0.37f;
+    setParameter(proc, "depth", kLegacyDepth);
+
     juce::MemoryBlock state;
     proc.getStateInformation(state);
     auto xml = juce::AudioProcessor::getXmlFromBinary(state.getData(), static_cast<int>(state.getSize()));
@@ -285,6 +324,8 @@ void testPersistenceAcrossAllTransitions() {
     Pico2VibeAudioProcessor restored;
     restored.prepareToPlay(48000.0, 128);
     restored.setStateInformation(legacyState.getData(), static_cast<int>(legacyState.getSize()));
+    require(std::fabs(getParameterValue(restored, "depth") - kLegacyDepth) <= 1.0e-5f,
+            "Legacy state restore did not preserve non-default depth parameter");
     fillTestSignal(buf, 0, 48000.0);
     restored.processBlock(buf, midi);
     verifyBRefitActive(restored, "legacy_state_restore");
@@ -304,14 +345,19 @@ void testEditorAudioInvarianceAndPluginContract() {
         if (openEditor) {
             editor.reset(proc.createEditor());
         }
-        std::vector<float> out(4096);
+        std::pair<std::vector<float>, std::vector<float>> out {
+            std::vector<float>(4096),
+            std::vector<float>(4096)
+        };
         for (int b = 0; b < 32; ++b) {
             juce::AudioBuffer<float> buf(2, 128);
             fillTestSignal(buf, b * 128, 48000.0);
             juce::MidiBuffer midi;
             proc.processBlock(buf, midi);
             for (int i = 0; i < 128; ++i) {
-                out[static_cast<size_t>(b * 128 + i)] = buf.getSample(0, i);
+                const size_t idx = static_cast<size_t>(b * 128 + i);
+                out.first[idx] = buf.getSample(0, i);
+                out.second[idx] = buf.getSample(1, i);
             }
             if (openEditor && b == 16) {
                 editor.reset();
@@ -322,7 +368,8 @@ void testEditorAudioInvarianceAndPluginContract() {
 
     const auto a = renderWithEditor(false);
     const auto b = renderWithEditor(true);
-    require(a == b, "Opening/closing editor altered DSP audio output");
+    require(a.first == b.first && a.second == b.second,
+            "Opening/closing editor altered DSP audio output");
 }
 
 }  // namespace

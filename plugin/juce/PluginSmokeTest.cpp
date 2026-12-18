@@ -544,6 +544,9 @@ void runEditorTest(const juce::String& snapshotDirectory) {
     require(editor.isResizable(), "editor must be resizable");
     require(editor.getWidth() == 1000 && editor.getHeight() == 480, "editor initial size must be 1000x480");
     require(findControl(editor, "optical_chamber") != nullptr, "optical_chamber component missing");
+    require(slider("depth").isAccessible(), "depth slider must remain accessible");
+    require(findControl(editor, "preset")->isAccessible(), "preset selector must remain accessible");
+    require(findControl(editor, "optical_chamber")->isAccessible(), "optical chamber must remain accessible");
     require(slider("lfo_rate_hz").isEnabled(), "free rate disabled with sync off");
     require(!slider("tempo_bpm").isEnabled(), "fallback enabled with sync off");
     require(!slider("tempo_division_beats").isEnabled(), "division enabled with sync off");

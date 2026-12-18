@@ -197,7 +197,7 @@ EightBandMetrics compute_8_band_energies(const StereoBuffer& buf, size_t skip_sa
     pico2vibe_audio::fft_radix2(ar);
 
     const double sr = static_cast<double>(buf.sample_rate);
-    const double norm = 0.5 * static_cast<double>(n_fft) * std::max(1.0e-12, win_sq) * 0.5;
+    const double norm = 0.5 * static_cast<double>(n_fft) * std::max(1.0e-12, win_sq);
     std::array<double, 8> psum{};
     for (size_t k = 1; k < n_fft / 2; ++k) {
         const double f = static_cast<double>(k) * sr / static_cast<double>(n_fft);
@@ -346,6 +346,22 @@ OpticalAndNotchSummary measure_optical_and_notches(const GroupSpec& grp,
     return s;
 }
 
+std::ofstream open_checked_ofstream(const fs::path& path) {
+    std::ofstream out(path);
+    if (!out.is_open()) {
+        throw std::runtime_error("Cannot open output file: " + path.string());
+    }
+    return out;
+}
+
+void close_checked_ofstream(std::ofstream& out, const fs::path& path) {
+    out.flush();
+    out.close();
+    if (!out) {
+        throw std::runtime_error("Failed writing/closing output file: " + path.string());
+    }
+}
+
 void write_production_calibration_files(const fs::path& dir) {
     fs::create_directories(dir);
     const auto c = pico2vibe::make_production_optical_calibration();
@@ -354,7 +370,8 @@ void write_production_calibration_files(const fs::path& dir) {
     const std::string fp_nom = pico2vibe_cal::optical_calibration_fingerprint(c_nom);
 
     {
-        std::ofstream out(dir / "production-calibration.json");
+        const fs::path json_path = dir / "production-calibration.json";
+        std::ofstream out = open_checked_ofstream(json_path);
         out << std::setprecision(9);
         out << "{\n"
             << "  \"product\": \"LumniVibe\",\n"
@@ -397,10 +414,12 @@ void write_production_calibration_files(const fs::path& dir) {
                 << (k < 3 ? "," : "") << "\n";
         }
         out << "  ]\n}\n";
+        close_checked_ofstream(out, json_path);
     }
 
     {
-        std::ofstream out(dir / "production-fingerprint.txt");
+        const fs::path fp_path = dir / "production-fingerprint.txt";
+        std::ofstream out = open_checked_ofstream(fp_path);
         out << std::setprecision(9);
         out << "Product: LumniVibe Beta 1\n"
             << "DSP Revision: " << pico2vibe::kProductionDspRevision << "\n"
@@ -423,6 +442,7 @@ void write_production_calibration_files(const fs::path& dir) {
             << "ldrCurve=" << c.ldrCurve << "\n"
             << "regionPower=" << c.regionPower << "\n"
             << "tolerance=" << c.tolerance << "\n";
+        close_checked_ofstream(out, fp_path);
     }
 }
 
@@ -437,7 +457,8 @@ int main() {
 
         // 1. Three-way spectral & musical comparison (studio_m41 vs studio_b_refit_exp vs studio_m52_prod)
         {
-            std::ofstream scsv(out_dir / "spectral-comparison.csv");
+            const fs::path scsv_path = out_dir / "spectral-comparison.csv";
+            std::ofstream scsv = open_checked_ofstream(scsv_path);
             scsv << std::setprecision(7);
             scsv << "group,signal,sample_rate_hz,condition,calibration_id,fingerprint,"
                  << "rms,peak,peak_dbfs,crest_db,dc_offset,lufs,stereo_corr,mono_fold_db,clipping_count,am_depth,centroid_hz,"
@@ -503,11 +524,13 @@ int main() {
                          << ',' << opt.b_min << ',' << opt.b_max << ',' << opt.b_excursion << ',' << opt.rise_fall_asym << '\n';
                 }
             }
+            close_checked_ofstream(scsv, scsv_path);
         }
 
         // 2. Factory presets validation (all 12 presets x {44100, 48000} x {Standard, High})
         {
-            std::ofstream pcsv(out_dir / "preset-validation.csv");
+            const fs::path pcsv_path = out_dir / "preset-validation.csv";
+            std::ofstream pcsv = open_checked_ofstream(pcsv_path);
             pcsv << std::setprecision(7);
             pcsv << "preset_index,preset_name,voicing,sample_rate_hz,quality,"
                  << "m41_rms,m52_rms,rms_diff_db,m41_lufs,m52_lufs,lufs_diff,"
@@ -575,11 +598,13 @@ int main() {
                     }
                 }
             }
+            close_checked_ofstream(pcsv, pcsv_path);
         }
 
         // 3. Golden Reference Manifest (golden-reference-manifest.json)
         {
-            std::ofstream gout(out_dir / "golden-reference-manifest.json");
+            const fs::path gout_path = out_dir / "golden-reference-manifest.json";
+            std::ofstream gout = open_checked_ofstream(gout_path);
             gout << std::setprecision(9);
             const auto c = pico2vibe::make_production_optical_calibration();
             gout << "{\n"
@@ -655,6 +680,7 @@ int main() {
                  << ", \"regionPower\": " << c.regionPower
                  << ", \"tolerance\": " << c.tolerance << "}\n"
                  << "}\n";
+            close_checked_ofstream(gout, gout_path);
         }
 
         std::cout << "[PASS] m5_2_freeze_analyze generated M5.2 regression artifacts in " << out_dir << '\n';

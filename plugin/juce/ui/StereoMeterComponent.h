@@ -20,6 +20,8 @@ public:
 private:
     float meterLeft = 0.0f;
     float meterRight = 0.0f;
+    float lastNotifiedLeft = 0.0f;
+    float lastNotifiedRight = 0.0f;
     juce::Label meterLeftLabel;
     juce::Label meterRightLabel;
     juce::Rectangle<int> leftBarBounds;

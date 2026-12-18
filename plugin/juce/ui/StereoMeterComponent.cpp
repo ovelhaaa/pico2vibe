@@ -6,7 +6,6 @@ namespace lumnivibe::ui {
 StereoMeterComponent::StereoMeterComponent() {
     setInterceptsMouseClicks(false, false);
     setWantsKeyboardFocus(false);
-    setAccessible(false);
 
     for (auto* label : { &meterLeftLabel, &meterRightLabel }) {
         label->setText("", juce::dontSendNotification);
@@ -23,15 +22,19 @@ StereoMeterComponent::StereoMeterComponent() {
 
 void StereoMeterComponent::updateLevels(float rawLeft, float rawRight) {
     constexpr float kDecay = 0.82f;
-    const float nextLeft = juce::jlimit(0.0f, 1.0f, juce::jmax(rawLeft, meterLeft * kDecay));
-    const float nextRight = juce::jlimit(0.0f, 1.0f, juce::jmax(rawRight, meterRight * kDecay));
+    float nextLeft = juce::jlimit(0.0f, 1.0f, juce::jmax(rawLeft, meterLeft * kDecay));
+    float nextRight = juce::jlimit(0.0f, 1.0f, juce::jmax(rawRight, meterRight * kDecay));
+    if (nextLeft < 1.0e-5f) nextLeft = 0.0f;
+    if (nextRight < 1.0e-5f) nextRight = 0.0f;
 
-    const bool changed = std::abs(nextLeft - meterLeft) > 1.0e-4f
-                      || std::abs(nextRight - meterRight) > 1.0e-4f;
+    const bool changed = std::abs(nextLeft - lastNotifiedLeft) > 1.0e-4f
+                      || std::abs(nextRight - lastNotifiedRight) > 1.0e-4f;
     meterLeft = nextLeft;
     meterRight = nextRight;
 
     if (changed) {
+        lastNotifiedLeft = meterLeft;
+        lastNotifiedRight = meterRight;
         meterLeftLabel.setDescription(
             "Peak " + juce::String(juce::Decibels::gainToDecibels(meterLeft, -100.0f), 1) + " dBFS");
         meterRightLabel.setDescription(
