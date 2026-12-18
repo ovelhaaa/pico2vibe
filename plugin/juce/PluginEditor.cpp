@@ -152,7 +152,7 @@ Pico2VibeAudioProcessorEditor::Pico2VibeAudioProcessorEditor(Pico2VibeAudioProce
     outputPanel.setVerticalDividers(192);
     content->addAndMakeVisible(outputPanel);
 
-    // Optical Chamber (static placeholder in UI-1; prepared for UI-2/UI-3).
+    // Optical Chamber (photorealistic two-layer inspection window).
     opticalChamberPanel.addAndMakeVisible(opticalChamber);
 
     // Modulation 2x2 controls (Rate, Depth, Mix, Feedback).
@@ -207,7 +207,7 @@ Pico2VibeAudioProcessorEditor::Pico2VibeAudioProcessorEditor(Pico2VibeAudioProce
     tempoModeLabel.setText("MANUAL Hz", juce::dontSendNotification);
     tempoModeLabel.setJustificationType(juce::Justification::centred);
     tempoModeLabel.setColour(juce::Label::textColourId, colour(ThemeTokens::kTextSecondary));
-    tempoModeLabel.setFont(makeFont(9.5f, true));
+    tempoModeLabel.setFont(makeFont(10.0f, true));
     tempoModeLabel.setAccessible(false);
     tempoPanel.addAndMakeVisible(tempoModeLabel);
 
@@ -277,7 +277,7 @@ void Pico2VibeAudioProcessorEditor::configureHeaderLabel(juce::Label& label, con
     label.setText(text, juce::dontSendNotification);
     label.setJustificationType(juce::Justification::centredLeft);
     label.setColour(juce::Label::textColourId, colour(ThemeTokens::kTextOnLight));
-    label.setFont(makeFont(9.5f, true).withExtraKerningFactor(0.08f));
+    label.setFont(makeFont(10.0f, true).withExtraKerningFactor(0.08f));
     label.setAccessible(false);
     content->addAndMakeVisible(label);
 }
@@ -321,15 +321,16 @@ void Pico2VibeAudioProcessorEditor::resized() {
     opticalChamberPanel.setBounds(300, 68, 400, 256);
     characterPanel.setBounds(712, 68, 272, 256);
 
-    opticalChamber.setBounds(opticalChamberPanel.getContentBounds());
+    opticalChamber.setBounds(
+        opticalChamberPanel.getLocalBounds().withTrimmedTop(27).withTrimmedBottom(5).reduced(7, 0));
 
     auto layoutGrid2x2 = [](const juce::Rectangle<int>& area,
                             RotaryControlComponent& topLeft,
                             RotaryControlComponent& topRight,
                             RotaryControlComponent& bottomLeft,
                             RotaryControlComponent& bottomRight) {
-        constexpr int colGap = 8;
-        constexpr int rowGap = 6;
+        constexpr int colGap = 6;
+        constexpr int rowGap = 4;
         const int cellW = (area.getWidth() - colGap) / 2;
         const int cellH = (area.getHeight() - rowGap) / 2;
         topLeft.setBounds(area.getX(), area.getY(), cellW, cellH);
@@ -338,9 +339,11 @@ void Pico2VibeAudioProcessorEditor::resized() {
         bottomRight.setBounds(area.getX() + cellW + colGap, area.getY() + cellH + rowGap, cellW, cellH);
     };
 
-    layoutGrid2x2(modulationPanel.getContentBounds(),
+    const auto modArea = modulationPanel.getLocalBounds().withTrimmedTop(26).withTrimmedBottom(6).reduced(8, 0);
+    const auto charArea = characterPanel.getLocalBounds().withTrimmedTop(26).withTrimmedBottom(6).reduced(8, 0);
+    layoutGrid2x2(modArea,
                   *rateControl, *depthControl, *mixControl, *feedbackControl);
-    layoutGrid2x2(characterPanel.getContentBounds(),
+    layoutGrid2x2(charArea,
                   *driveControl, *toneControl, *widthControl, *noiseControl);
 
     // Bottom row rack panels (y = 334..448, h = 114).
@@ -383,6 +386,7 @@ void Pico2VibeAudioProcessorEditor::timerCallback() {
         bypassHeaderLabel.setColour(
             juce::Label::textColourId,
             colour(bypassed ? ThemeTokens::kBypassLabelActive : ThemeTokens::kTextOnLight));
+        opticalChamber.setBypassed(bypassed);
         lastBypassed = bypassed;
     }
 

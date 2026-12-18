@@ -30,8 +30,18 @@ target_include_directories(Pico2VibePlugin
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_SOURCE_DIR}/src)
 
+juce_add_binary_data(LumniVibeAssets
+  HEADER_NAME "LumniVibeBinaryData.h"
+  NAMESPACE lumnivibe::assets
+  SOURCES
+    assets/optical_chamber_off.png
+    assets/optical_chamber_on.png)
+
+set_target_properties(LumniVibeAssets PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
+
 target_link_libraries(Pico2VibePlugin
   PRIVATE
+    LumniVibeAssets
     juce::juce_audio_utils
     juce::juce_dsp
   PUBLIC

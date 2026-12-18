@@ -13,8 +13,8 @@ RotaryControlComponent::RotaryControlComponent(juce::AudioProcessorValueTreeStat
     captionLabel.setJustificationType(
         layoutMode == LayoutMode::LeftLabel ? juce::Justification::centredRight
                                             : juce::Justification::centred);
-    captionLabel.setColour(juce::Label::textColourId, colour(ThemeTokens::kTextOnDark));
-    captionLabel.setFont(makeFont(10.5f, true));
+    captionLabel.setColour(juce::Label::textColourId, colour(ThemeTokens::kTextOnDarkBright));
+    captionLabel.setFont(makeFont(11.0f, true).withExtraKerningFactor(0.04f));
     captionLabel.setAccessible(false);
     addAndMakeVisible(captionLabel);
 
@@ -29,7 +29,7 @@ RotaryControlComponent::RotaryControlComponent(juce::AudioProcessorValueTreeStat
     rotarySlider.setColour(juce::Slider::rotarySliderFillColourId, colour(ThemeTokens::kAccent));
     rotarySlider.setColour(juce::Slider::rotarySliderOutlineColourId, colour(ThemeTokens::kKnob));
     rotarySlider.setColour(juce::Slider::thumbColourId, colour(ThemeTokens::kKnobPointer));
-    rotarySlider.setColour(juce::Slider::textBoxTextColourId, colour(ThemeTokens::kTextOnDark));
+    rotarySlider.setColour(juce::Slider::textBoxTextColourId, colour(ThemeTokens::kTextOnDarkBright));
     rotarySlider.setColour(juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
 
     rotarySlider.setComponentID(config.paramId);
@@ -83,7 +83,7 @@ void RotaryControlComponent::resized() {
         area.removeFromLeft(kGap);
         rotarySlider.setBounds(area);
     } else {
-        constexpr int kLabelHeight = 16;
+        constexpr int kLabelHeight = 15;
         captionLabel.setBounds(area.removeFromTop(kLabelHeight));
         rotarySlider.setBounds(area);
     }

@@ -12,6 +12,7 @@ struct ThemeTokens {
     static constexpr juce::uint32 kAccent = 0xFFE98632u;
     static constexpr juce::uint32 kOpticalAmber = 0xFFFFBC65u;
     static constexpr juce::uint32 kTextOnDark = 0xFFE8E3D7u;
+    static constexpr juce::uint32 kTextOnDarkBright = 0xFFF2EEE4u;
     static constexpr juce::uint32 kTextOnLight = 0xFF242424u;
     static constexpr juce::uint32 kTextSecondary = 0xFFA9A49Au;
     static constexpr juce::uint32 kInactiveControl = 0xFF545454u;
@@ -40,7 +41,7 @@ struct ThemeTokens {
 
     static constexpr juce::uint32 kAccentLight = 0xFFF39C4Fu;
     static constexpr juce::uint32 kAccentDark = 0xFFC4681Eu;
-    static constexpr juce::uint32 kPillBorder = 0xFFC8722Bu;
+    static constexpr juce::uint32 kPillBorder = 0xFFE08332u;
     static constexpr juce::uint32 kMeterHot = 0xFFD95826u;
     static constexpr juce::uint32 kFilamentCore = 0xFFFFE2A8u;
     static constexpr juce::uint32 kBrassLight = 0xFFA68754u;
@@ -103,35 +104,41 @@ inline void drawLumniVibeLogo(juce::Graphics& g, juce::Rectangle<float> bounds) 
 
     // Three slanted orange parallel bars ("///") on the left, matching the optical ray motif.
     const float cy = bounds.getCentreY();
-    const float barHeight = 20.0f;
-    const float barTop = cy - barHeight * 0.5f + 1.0f;
+    const float barHeight = 23.0f;
+    const float barTop = cy - barHeight * 0.5f + 0.5f;
     const float barBottom = barTop + barHeight;
-    const float barSlant = 5.5f;
-    const float barWidth = 4.2f;
-    const float barPitch = 7.4f;
-    const float barsStartX = bounds.getX() + 2.0f;
+    const float barSlant = 6.0f;
+    const float barWidth = 4.6f;
+    const float barPitch = 8.0f;
+    const float barsStartX = bounds.getX() + 1.0f;
 
+    auto drawBars = [&](float ox, float oy) {
+        for (int i = 0; i < 3; ++i) {
+            const float bx = barsStartX + static_cast<float>(i) * barPitch + ox;
+            juce::Path bar;
+            bar.startNewSubPath(bx + barSlant, barTop + oy);
+            bar.lineTo(bx + barSlant + barWidth, barTop + oy);
+            bar.lineTo(bx + barWidth, barBottom + oy);
+            bar.lineTo(bx, barBottom + oy);
+            bar.closeSubPath();
+            g.fillPath(bar);
+        }
+    };
+
+    g.setColour(colour(0x22000000u));
+    drawBars(0.6f, 0.9f);
     g.setColour(colour(ThemeTokens::kAccent));
-    for (int i = 0; i < 3; ++i) {
-        const float bx = barsStartX + static_cast<float>(i) * barPitch;
-        juce::Path bar;
-        bar.startNewSubPath(bx + barSlant, barTop);
-        bar.lineTo(bx + barSlant + barWidth, barTop);
-        bar.lineTo(bx + barWidth, barBottom);
-        bar.lineTo(bx, barBottom);
-        bar.closeSubPath();
-        g.fillPath(bar);
-    }
+    drawBars(0.0f, 0.0f);
 
     // Heavy lowercase italicized wordmark: "lumni" (dark graphite) + "vibe" (orange).
-    auto logoFont = makeFont(31.0f, true).withExtraKerningFactor(-0.045f);
+    auto logoFont = makeFont(34.5f, true).withExtraKerningFactor(-0.045f);
     const juce::String leftPart = "lumni";
     const juce::String rightPart = "vibe";
     const float leftWidth = logoFont.getStringWidthFloat(leftPart);
     const float rightWidth = logoFont.getStringWidthFloat(rightPart);
 
-    const float textOriginX = barsStartX + barPitch * 2.0f + barSlant + barWidth + 7.0f;
-    const float textHeight = 36.0f;
+    const float textOriginX = barsStartX + barPitch * 2.0f + barSlant + barWidth + 7.5f;
+    const float textHeight = 40.0f;
     const float textTop = cy - textHeight * 0.5f - 1.5f;
 
     // Apply subtle forward italic shear around the wordmark baseline centre.
@@ -139,6 +146,11 @@ inline void drawLumniVibeLogo(juce::Graphics& g, juce::Rectangle<float> bounds) 
                        .translated(textOriginX + 5.5f, textTop));
 
     g.setFont(logoFont);
+    g.setColour(colour(0x22000000u));
+    g.drawText(leftPart + rightPart,
+               juce::Rectangle<float>(0.6f, 0.9f, leftWidth + rightWidth + 4.0f, textHeight),
+               juce::Justification::centredLeft, false);
+
     g.setColour(colour(ThemeTokens::kTextOnLight));
     g.drawText(leftPart,
                juce::Rectangle<float>(0.0f, 0.0f, leftWidth + 2.0f, textHeight),
