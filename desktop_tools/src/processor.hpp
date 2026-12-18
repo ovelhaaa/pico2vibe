@@ -1,5 +1,6 @@
 #pragma once
 
+#include "dsp/optical_model.hpp"
 #include <cstdint>
 #include <vector>
 
@@ -37,6 +38,10 @@ struct UnivibeParams {
     };
 
     // Optional shared plugin factory bank index; -1 keeps CLI voicing controls.
+    bool reference_variant = false;
+    bool nominal_components = false;
+    bool has_optical_calibration = false;
+    OpticalCalibration optical_calibration{};
     bool single_lamp_reference = false;
     bool legacy_optical = false;
     bool original_factory_levels = false;
@@ -51,6 +56,9 @@ struct UnivibeParams {
     float output_gain = 1.0f;
     float stereo_width = 0.75f;
     bool override_stereo_width = false;
+    bool override_sweep = false;
+    float sweep_min = 0.58f;
+    float sweep_max = 0.98f;
     float lamp_lag = 1.0f;
     bool tempo_sync = false;
     float tempo_bpm = 120.0f;

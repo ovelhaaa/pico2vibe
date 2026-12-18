@@ -20,3 +20,6 @@ __pycache__/
 
 # Generated browser preview
 /web/dist/
+
+# Optional local dry DI recordings for offline listening comparison
+/local_di_audio/

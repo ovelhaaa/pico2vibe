@@ -135,3 +135,45 @@ if(PICO2VIBE_ENABLE_TSAN)
     endif()
 endif()
 add_test(NAME coherent_param_sync_test COMMAND coherent_param_sync_test)
+
+# M5 targets and automated regressions
+add_executable(optical_id_tool src/optical_id_tool.cpp)
+configure_desktop_tool_target(optical_id_tool)
+
+add_executable(notch_branch_analysis src/notch_branch_analysis.cpp)
+configure_desktop_tool_target(notch_branch_analysis)
+
+add_executable(m5_audio_compare
+    src/m5_audio_compare.cpp
+    src/processor.cpp
+    src/wav_io.cpp
+)
+configure_desktop_tool_target(m5_audio_compare)
+
+add_executable(greybox_analog_reference_test src/greybox_analog_reference_test.cpp)
+configure_desktop_tool_target(greybox_analog_reference_test)
+add_test(NAME greybox_analog_reference_test COMMAND greybox_analog_reference_test)
+
+add_executable(notch_branch_tracking_test src/notch_branch_tracking_test.cpp)
+configure_desktop_tool_target(notch_branch_tracking_test)
+add_test(NAME notch_branch_tracking_test COMMAND notch_branch_tracking_test)
+
+add_executable(factory_analysis_profile_test src/factory_analysis_profile_test.cpp)
+configure_desktop_tool_target(factory_analysis_profile_test)
+add_test(NAME factory_analysis_profile_test COMMAND factory_analysis_profile_test)
+
+add_executable(reference_processing_test
+    src/reference_processing_test.cpp
+    src/processor.cpp
+    src/wav_io.cpp
+)
+configure_desktop_tool_target(reference_processing_test)
+add_test(NAME reference_processing_test COMMAND reference_processing_test)
+
+add_executable(studio_compatibility_test src/studio_compatibility_test.cpp)
+configure_desktop_tool_target(studio_compatibility_test)
+add_test(NAME studio_compatibility_test COMMAND studio_compatibility_test)
+
+add_executable(optical_calibration_bounds_test src/optical_calibration_bounds_test.cpp)
+configure_desktop_tool_target(optical_calibration_bounds_test)
+add_test(NAME optical_calibration_bounds_test COMMAND optical_calibration_bounds_test)

@@ -1,0 +1,195 @@
+UpdateCTestConfiguration  from :C:/progs/pico/pico2vibe/build/m5/desktop_after/DartConfiguration.tcl
+Test project C:/progs/pico/pico2vibe/build/m5/desktop_after
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 1
+      Start  1: silence_invariant_active
+
+1: Test command: C:\progs\pico\pico2vibe\build\m5\desktop_after\silence_invariant_active.exe
+1: Working Directory: C:/progs/pico/pico2vibe/build/m5/desktop_after
+1: Test timeout computed to be: 10000000
+1: L peak=0 rms=0 non_zero=0
+1: R peak=0 rms=0 non_zero=0
+ 1/21 Test  #1: silence_invariant_active ..............   Passed    0.88 sec
+test 2
+      Start  2: silence_invariant_feedback_off
+
+2: Test command: C:\progs\pico\pico2vibe\build\m5\desktop_after\silence_invariant_feedback_off.exe
+2: Working Directory: C:/progs/pico/pico2vibe/build/m5/desktop_after
+2: Test timeout computed to be: 10000000
+2: L peak=0 rms=0 non_zero=0
+2: R peak=0 rms=0 non_zero=0
+ 2/21 Test  #2: silence_invariant_feedback_off ........   Passed    0.83 sec
+test 3
+      Start  3: silence_invariant_modulation_frozen
+
+3: Test command: C:\progs\pico\pico2vibe\build\m5\desktop_after\silence_invariant_modulation_frozen.exe
+3: Working Directory: C:/progs/pico/pico2vibe/build/m5/desktop_after
+3: Test timeout computed to be: 10000000
+3: L peak=0 rms=0 non_zero=0
+3: R peak=0 rms=0 non_zero=0
+ 3/21 Test  #3: silence_invariant_modulation_frozen ...   Passed    0.74 sec
+test 4
+      Start  4: phase_notch_test
+
+4: Test command: C:\progs\pico\pico2vibe\build\m5\desktop_after\phase_notch_test.exe
+4: Working Directory: C:/progs/pico/pico2vibe/build/m5/desktop_after
+4: Test timeout computed to be: 10000000
+4: freq_hz=80 gain_db=-18.6238
+4: freq_hz=140 gain_db=-3.4098
+4: freq_hz=220 gain_db=0.431005
+4: freq_hz=360 gain_db=1.94945
+4: freq_hz=560 gain_db=2.45996
+4: freq_hz=820 gain_db=2.62433
+4: freq_hz=1200 gain_db=2.64605
+4: freq_hz=1800 gain_db=2.53451
+4: freq_hz=2700 gain_db=2.2427
+4: freq_hz=3900 gain_db=1.76355
+4: min_gain_db=-18.6238 max_gain_db=2.64605 spread_db=21.2699
+ 4/21 Test  #4: phase_notch_test ......................   Passed    1.22 sec
+test 5
+      Start  5: block_size_invariance_test
+
+5: Test command: C:\progs\pico\pico2vibe\build\m5\desktop_after\block_size_invariance_test.exe
+5: Working Directory: C:/progs/pico/pico2vibe/build/m5/desktop_after
+5: Test timeout computed to be: 10000000
+5: block_size_invariance_test passed; max error=0
+ 5/21 Test  #5: block_size_invariance_test ............   Passed    0.10 sec
+test 6
+      Start  6: greybox_stage_test
+
+6: Test command: C:\progs\pico\pico2vibe\build\m5\desktop_after\greybox_stage_test.exe
+6: Working Directory: C:/progs/pico/pico2vibe/build/m5/desktop_after
+6: Test timeout computed to be: 10000000
+6: greybox_stage_test passed: stage2_shelf_db=5.08763
+ 6/21 Test  #6: greybox_stage_test ....................   Passed    0.06 sec
+test 7
+      Start  7: output_conditioner_test
+
+7: Test command: C:\progs\pico\pico2vibe\build\m5\desktop_after\output_conditioner_test.exe
+7: Working Directory: C:/progs/pico/pico2vibe/build/m5/desktop_after
+7: Test timeout computed to be: 10000000
+7: output_conditioner_test passed
+ 7/21 Test  #7: output_conditioner_test ...............   Passed    0.05 sec
+test 8
+      Start  8: optical_model_test
+
+8: Test command: C:\progs\pico\pico2vibe\build\m5\desktop_after\optical_model_test.exe
+8: Working Directory: C:/progs/pico/pico2vibe/build/m5/desktop_after
+8: Test timeout computed to be: 10000000
+8: optical_model_test passed: monotonicity, bounds, inertia, intensity, sample rates, automation/block invariance, seed repeatability
+ 8/21 Test  #8: optical_model_test ....................   Passed    3.62 sec
+test 9
+      Start  9: nonlinear_test
+
+9: Test command: C:\progs\pico\pico2vibe\build\m5\desktop_after\nonlinear_test.exe
+9: Working Directory: C:/progs/pico/pico2vibe/build/m5/desktop_after
+9: Test timeout computed to be: 10000000
+9: nonlinear_test passed: primitives, silence, DC, steps, reset, automation, partitioning
+ 9/21 Test  #9: nonlinear_test ........................   Passed    0.82 sec
+test 10
+      Start 10: nonlinear_analyzer_self_test
+
+10: Test command: C:\progs\pico\pico2vibe\build\m5\desktop_after\nonlinear_analyze.exe "--self-test"
+10: Working Directory: C:/progs/pico/pico2vibe/build/m5/desktop_after
+10: Test timeout computed to be: 10000000
+10: FFT amplitude and harmonic/alias classification passed
+10/21 Test #10: nonlinear_analyzer_self_test ..........   Passed    0.06 sec
+test 11
+      Start 11: low_latency_state_test
+
+11: Test command: C:\progs\pico\pico2vibe\build\m5\desktop_after\low_latency_analyze.exe "C:/progs/pico/pico2vibe/build/m5/desktop_after/low-latency-state" "--state-only"
+11: Working Directory: C:/progs/pico/pico2vibe/build/m5/desktop_after
+11: Test timeout computed to be: 10000000
+11: Full loop, responses, CPU and state tests passed; Vibe=6960 AAState=120 OS2=52
+11/21 Test #11: low_latency_state_test ................   Passed   35.96 sec
+test 12
+      Start 12: low_latency_extreme_test
+
+12: Test command: C:\progs\pico\pico2vibe\build\m5\desktop_after\low_latency_test.exe
+12: Working Directory: C:/progs/pico/pico2vibe/build/m5/desktop_after
+12: Test timeout computed to be: 10000000
+12: 384 full-core extreme/reset cases passed: both biases, maximum controls, four rates, eight strategies, six excitations
+12/21 Test #12: low_latency_extreme_test ..............   Passed   21.85 sec
+test 13
+      Start 13: quality_silence_history_test
+
+13: Test command: C:\progs\pico\pico2vibe\build\m5\desktop_after\quality_silence_history_test.exe
+13: Working Directory: C:/progs/pico/pico2vibe/build/m5/desktop_after
+13: Test timeout computed to be: 10000000
+13: prior_high_to_standard_silence_to_high: pre_peak=6.68419e-43 first_block_peak=6.68419e-43 post_peak_dbfs=-300
+13: control_standard_silence_to_high: pre_peak=6.68419e-43 first_block_peak=6.68419e-43 post_peak_dbfs=-300
+13: quality_silence_history_test passed
+13/21 Test #13: quality_silence_history_test ..........   Passed    0.56 sec
+test 14
+      Start 14: quality_transition_test
+
+14: Test command: C:\progs\pico\pico2vibe\build\m5\desktop_after\quality_transition_test.exe
+14: Working Directory: C:/progs/pico/pico2vibe/build/m5/desktop_after
+14: Test timeout computed to be: 10000000
+14: quality_transition_test passed: 320 matrix scenarios verified (same-mode no-op=high)
+14/21 Test #14: quality_transition_test ...............   Passed   94.39 sec
+test 15
+      Start 15: coherent_param_sync_test
+
+15: Test command: C:\progs\pico\pico2vibe\build\m5\desktop_after\coherent_param_sync_test.exe
+15: Working Directory: C:/progs/pico/pico2vibe/build/m5/desktop_after
+15: Test timeout computed to be: 10000000
+15: coherent_param_sync_test passed: producer_batches=150000 consumer_reads=799528 observer_checks=5434676
+15/21 Test #15: coherent_param_sync_test ..............   Passed    0.22 sec
+test 16
+      Start 16: greybox_analog_reference_test
+
+16: Test command: C:\progs\pico\pico2vibe\build\m5\desktop_after\greybox_analog_reference_test.exe
+16: Working Directory: C:/progs/pico/pico2vibe/build/m5/desktop_after
+16: Test timeout computed to be: 10000000
+16: greybox_analog_reference_test passed across 44.1/48/96/192 kHz and 4 stages
+16/21 Test #16: greybox_analog_reference_test .........   Passed    0.06 sec
+test 17
+      Start 17: notch_branch_tracking_test
+
+17: Test command: C:\progs\pico\pico2vibe\build\m5\desktop_after\notch_branch_tracking_test.exe
+17: Working Directory: C:/progs/pico/pico2vibe/build/m5/desktop_after
+17: Test timeout computed to be: 10000000
+17: notch_branch_tracking_test passed (4 synthetic fixtures + real Reference cycle)
+17/21 Test #17: notch_branch_tracking_test ............   Passed    0.21 sec
+test 18
+      Start 18: factory_analysis_profile_test
+
+18: Test command: C:\progs\pico\pico2vibe\build\m5\desktop_after\factory_analysis_profile_test.exe
+18: Working Directory: C:/progs/pico/pico2vibe/build/m5/desktop_after
+18: Test timeout computed to be: 10000000
+18: factory_analysis_profile_test passed: all 12 factory presets resolve accurately
+18/21 Test #18: factory_analysis_profile_test .........   Passed    0.06 sec
+test 19
+      Start 19: reference_processing_test
+
+19: Test command: C:\progs\pico\pico2vibe\build\m5\desktop_after\reference_processing_test.exe
+19: Working Directory: C:/progs/pico/pico2vibe/build/m5/desktop_after
+19: Test timeout computed to be: 10000000
+19: reference_processing_test passed
+19/21 Test #19: reference_processing_test .............   Passed    0.07 sec
+test 20
+      Start 20: studio_compatibility_test
+
+20: Test command: C:\progs\pico\pico2vibe\build\m5\desktop_after\studio_compatibility_test.exe
+20: Working Directory: C:/progs/pico/pico2vibe/build/m5/desktop_after
+20: Test timeout computed to be: 10000000
+20: studio_compatibility_test passed (sizeof(Vibe)=6960, allocs=0)
+20/21 Test #20: studio_compatibility_test .............   Passed    0.05 sec
+test 21
+      Start 21: optical_calibration_bounds_test
+
+21: Test command: C:\progs\pico\pico2vibe\build\m5\desktop_after\optical_calibration_bounds_test.exe
+21: Working Directory: C:/progs/pico/pico2vibe/build/m5/desktop_after
+21: Test timeout computed to be: 10000000
+21: optical_calibration_bounds_test passed
+21/21 Test #21: optical_calibration_bounds_test .......   Passed    0.05 sec
+
+100% tests passed, 0 tests failed out of 21
+
+Total Test time (real) = 161.92 sec

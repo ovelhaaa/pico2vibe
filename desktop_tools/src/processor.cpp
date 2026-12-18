@@ -167,6 +167,10 @@ struct DesktopUnivibeProcessor::Impl {
         if (p.override_stereo_width) {
             improved->set_param(VibeParamId::StereoWidth, p.stereo_width);
         }
+        if (p.override_sweep) {
+            improved->set_param(VibeParamId::SweepMin, p.sweep_min);
+            improved->set_param(VibeParamId::SweepMax, p.sweep_max);
+        }
         improved->set_param(VibeParamId::LampLag, p.lamp_lag);
         improved->set_param(VibeParamId::TempoSync, p.tempo_sync ? 1.0f : 0.0f);
         improved->set_param(VibeParamId::TempoBpm, p.tempo_bpm);
@@ -206,6 +210,15 @@ struct DesktopUnivibeProcessor::Impl {
 
         improved->set_optical_topology(p.single_lamp_reference ? OpticalTopology::SingleLampReference : OpticalTopology::StudioStereo);
         improved->set_optical_mode(p.legacy_optical ? OpticalMode::LegacyOptical : OpticalMode::ReferenceOptical);
+        if (p.nominal_components) {
+            improved->set_nominal_components(true);
+        }
+        if (p.reference_variant) {
+            improved->set_processing_variant(ProcessingVariant::Reference);
+        }
+        if (p.has_optical_calibration) {
+            improved->set_optical_calibration(p.optical_calibration);
+        }
         improved->analysis_disable_auto_level(p.disable_auto_level);
         improved->analysis_disable_wet_compensation(p.disable_wet_compensation);
 

@@ -57,7 +57,7 @@ public:
             cell.measuredMaxResistance = bound(cell.measuredMaxResistance, cell.measuredMinResistance, 5e6f);
             cell.measuredMeanResistance = bound(cell.measuredMeanResistance,
                 cell.measuredMinResistance * 1.01f, cell.measuredMaxResistance / 1.01f);
-            scale_[i] = 1 + bound(c.tolerance, 0, 0.025f) * random;
+            scale_[i] = (c.tolerance <= 0.0f) ? 1.0f : (1.0f + bound(c.tolerance, 0.0f, 0.025f) * random);
             // Log-resistance curve anchored at the measured mean at b=0.5.
             // This pivot is an engineering choice, not a measured brightness value.
             float span = std::log(cell.measuredMaxResistance / cell.measuredMinResistance);
@@ -104,6 +104,11 @@ public:
             calibration_.cells[cell].measuredMaxResistance * scale_[cell]);
     }
     float drive_for_region(float region) const { return lookup(regionDrive_, region); }
+    const OpticalCalibration& calibration() const { return calibration_; }
+    static OpticalCalibration make_nominal(OpticalCalibration c) {
+        c.tolerance = 0.0f;
+        return c;
+    }
     const OpticalCellCalibration& cell_calibration(int cell) const { return calibration_.cells[cell]; }
     float cell_min(int cell) const { return calibration_.cells[cell].measuredMinResistance * scale_[cell]; }
     float cell_max(int cell) const { return calibration_.cells[cell].measuredMaxResistance * scale_[cell]; }

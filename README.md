@@ -124,25 +124,13 @@ and High keep their existing processing behavior; Quality and bypass are global
 across A/B slots and stored/restored in the top-level DAW project state. Old A/B
 snapshots containing these controls are accepted but cannot override the globals.
 
-## Reference / Studio preparation
+## Reference / Studio architecture and status
 
-The four grey-box cells, input conditioning, lamp/LDR motion, transistor shaping
-and chorus/vibrato topology remain the circuit-oriented Reference foundation.
-`Vibe::studio_process_wet()` owns wet mid/side width, stereo focus/mono guard,
-wet energy compensation and vibrato makeup. `studio_output_gain()` owns adaptive
-output trim/auto level. Studio tone/clarity shaping, creative feedback shaping
-and optional colored noise/drift are identified in the current processing path;
-they remain interleaved where extraction would disturb lane/state ordering.
-There is no Reference/Studio mode switch or DSP retuning in this release.
+`src/dsp/vibe_core.hpp` provides an internal `ProcessingVariant` (`Studio` and `Reference`) alongside `OpticalTopology` and `OpticalCalibration`. `Studio` remains the default across the JUCE VST3 plugin, WebAssembly build, RP2350 firmware, and default desktop tool invocations, preserving the production M4.1 sonic baseline bit-identically on static renders. `Reference` is currently an internal scientific baseline exposed via C++ APIs and `desktop_tools` (`--variant reference`); it uses a single lamp, four asymmetric grey-box cells, nominal component tolerances (selectable), no global feedback, and external `VibeOutputConditioner` conditioning. No public Reference/Studio host parameter is exposed yet, and raw hardware time-domain trajectories are not yet available to uniquely verify all optical parameters against hardware.
 
-`VibeOutputConditioner` is the final Studio safety chain, ordered DC blocker,
-auto headroom, soft limiter. `VibeOutputConditionerConfig` permits independent
-runtime selection at prepare/reset boundaries; compile-time flags supply only
-defaults. All three remain enabled by default. `ENABLE_TPDF_DITHER` is actually
-used by the firmware's float-to-PCM24 conversion before quantization. It is never
-applied by the conditioner or to floating-point VST/WASM output.
+`VibeOutputConditioner` is the final Studio safety chain, ordered DC blocker, auto headroom, soft limiter. `VibeOutputConditionerConfig` permits independent runtime selection at prepare/reset boundaries; compile-time flags supply only defaults. All three remain enabled by default. `ENABLE_TPDF_DITHER` is actually used by the firmware's float-to-PCM24 conversion before quantization. It is never applied by the conditioner or to floating-point VST/WASM output.
 
-See [M0/M1 validation and regression report](docs/m0-m1-readiness.md) for earlier calibration work, [M4 runtime stability, thread safety, and automation reliability](docs/m4-runtime-stability.md) for the M4 VST3 runtime architecture (`docs/regression/m4/`), and [M4.1 host phase convergence and final runtime hardening](docs/m4-1-phase-convergence.md) for the sample-continuous phase convergence fix, tempo-ramp analysis, and real-time safety audit (`docs/regression/m4-1/`).
+See [M0/M1 validation and regression report](docs/m0-m1-readiness.md) for earlier calibration work, [M4 runtime stability, thread safety, and automation reliability](docs/m4-runtime-stability.md) for the M4 VST3 runtime architecture (`docs/regression/m4/`), [M4.1 host phase convergence and final runtime hardening](docs/m4-1-phase-convergence.md) (`docs/regression/m4-1/`), and [M5 scientific calibration and reference architecture](docs/m5-scientific-summary.md) (`docs/regression/m5/`, branched from M4.1 commit `8e74c8f`).
 
 ## Runtime stability and host behavior (M4 / M4.1)
 
