@@ -1,0 +1,13 @@
+preset_key,preset_name,voicing_index,mapped_profile_name,deepest_notch_db,side_min_db,side_max_db,mono_fold_min_db,correlation_min,broadband_hf_max_db
+factory_0,"Classic Uni-Vibe",0,classic_chorus,-7,-30,-12,-3,0.3,-68
+factory_1,"Shin-ei Dark",4,shin_ei_dark,-9,-32,-13,-3,0.3,-68
+factory_2,"Deja Lead",6,deja_vibe,-7.5,-28,-11,-3,0.32,-68
+factory_3,"Voodoo Wide",8,voodoo_wide,-6.5,-20,-5,-3.5,0.18,-68
+factory_4,"Modern Hi-Fi",15,hifi,-5.5,-24,-9,-2.5,0.45,-74
+factory_5,"Classic Vibrato",1,vibrato,-2,-120,0,-4,0,-68
+factory_6,"Hendrix Deep",5,deep_hendrix,-9.5,-26,-10,-3,0.25,-68
+factory_7,"Gentle Clean",7,gentle_clean,-5,-45,-20,-1.5,0.85,-72
+factory_8,"Rotary Fast",12,fast_rotary,-5.5,-35,-14,-2.5,0.45,-70
+factory_9,"Bass Anchor",13,bass_anchor,-5,-60,-24,-1.5,0.9,-72
+factory_10,"Lamp Drift",14,lo_fi_drift,-7,-32,-12,-3,0.3,-66
+factory_11,"Psychedelic Slow",11,slow_sweep,-9.5,-26,-8,-3,0.25,-68

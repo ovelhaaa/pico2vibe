@@ -1,0 +1,82 @@
+name: On-demand Listening Pack
+
+on:
+  workflow_dispatch:
+    inputs:
+      group:
+        description: "Control group"
+        required: true
+        default: "classic_pulse"
+        type: choice
+        options:
+          - classic_pulse
+          - slow_deep
+          - medium_pulse
+          - fast_rotary
+          - vibrato
+          - clean_shallow
+      set_mode:
+        description: "Listening set"
+        required: true
+        default: "musical"
+        type: choice
+        options:
+          - musical
+          - scientific
+          - both
+      seed:
+        description: "Blind shuffle seed"
+        required: true
+        default: "42"
+        type: string
+      minimal_signals:
+        description: "Use compact synthetic signal set"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  generate-listening-pack:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build g++ python3
+
+      - name: Build m5_audio_compare
+        run: |
+          cmake -S desktop_tools -B build/desktop_tools -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/desktop_tools --target m5_audio_compare -j
+
+      - name: Generate reproducible blind listening pack
+        env:
+          PACK_SEED: ${{ inputs.seed }}
+        run: |
+          EXTRA_ARGS=""
+          if [ "${{ inputs.minimal_signals }}" = "true" ]; then
+            EXTRA_ARGS="--minimal-signals"
+          fi
+          python3 desktop_tools/scripts/generate_listening_pack.py \
+            --exe build/desktop_tools/m5_audio_compare \
+            --out-dir build/listening_pack \
+            --set "${{ inputs.set_mode }}" \
+            --group "${{ inputs.group }}" \
+            --seed "$PACK_SEED" \
+            --synth-only \
+            --blind \
+            --zip \
+            $EXTRA_ARGS
+
+      - name: Upload listening pack ZIP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pico2vibe-m5-1-listening-pack-${{ inputs.set_mode }}-${{ inputs.group }}-seed${{ inputs.seed }}
+          path: build/listening_pack.zip
+          retention-days: 14

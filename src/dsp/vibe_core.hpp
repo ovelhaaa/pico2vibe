@@ -356,6 +356,11 @@ enum class VibeQualityMode : uint8_t {
     High,
 };
 
+enum class ProcessingVariant : uint8_t {
+    Studio = 0,
+    Reference,
+};
+
 struct FeedbackProfileCoefs {
     float hp_fc_hz;
     float lp_fc_hz;
@@ -1016,6 +1021,8 @@ private:
     bool host_phase_locked = false;
     double host_base_phase = 0.0;
     double host_phase_inc = 0.0;
+    double host_phase_corr_residual = 0.0;
+    double host_phase_corr_alpha = 0.0;
     float drift_phase_offset = 0.0f;
 
     static double wrap01(double x) {
@@ -1112,21 +1119,37 @@ public:
     }
 
 #if VIBE_ENABLE_HOST_PHASE_LOCK
-    void setHostPhaseLock(bool enabled, double base_phase, double phase_inc_per_sample, bool snap_phase) {
+    void setHostPhaseLock(bool enabled,
+                          double base_phase,
+                          double phase_inc_per_sample,
+                          bool snap_phase,
+                          double phase_corr_residual = 0.0,
+                          double phase_corr_alpha = 0.0) {
         if (!enabled) {
             host_phase_locked = false;
+            host_phase_corr_residual = 0.0;
             return;
         }
         host_phase_inc = (std::isfinite(phase_inc_per_sample) && phase_inc_per_sample >= 0.0)
             ? phase_inc_per_sample : 0.0;
+        host_phase_corr_alpha = (std::isfinite(phase_corr_alpha) && phase_corr_alpha >= 0.0 && phase_corr_alpha <= 1.0)
+            ? phase_corr_alpha : 0.0;
         if (snap_phase || !host_phase_locked) {
             host_base_phase = wrap01(base_phase);
+            host_phase_corr_residual = 0.0;
             drift_phase_offset = 0.0f;
+        } else {
+            double r = std::isfinite(phase_corr_residual) ? phase_corr_residual : 0.0;
+            if (r > 0.5) r = 0.5;
+            else if (r < -0.5) r = -0.5;
+            host_phase_corr_residual = (std::fabs(r) < 1.0e-12) ? 0.0 : r;
         }
         host_phase_locked = true;
     }
     double hostBasePhase() const { return host_base_phase; }
     bool isHostPhaseLocked() const { return host_phase_locked; }
+    double hostPhaseCorrResidual() const { return host_phase_corr_residual; }
+    double hostPhaseCorrAlpha() const { return host_phase_corr_alpha; }
     float driftPhaseOffset() const { return drift_phase_offset; }
     void setDriftPhaseOffset(float offset) { drift_phase_offset = clampf(offset, -0.10f, 0.10f); }
 #endif
@@ -1143,6 +1166,8 @@ public:
         host_phase_locked = false;
         host_base_phase = 0.0;
         host_phase_inc = 0.0;
+        host_phase_corr_residual = 0.0;
+        host_phase_corr_alpha = 0.0;
         drift_phase_offset = 0.0f;
 #endif
     }
@@ -1174,7 +1199,19 @@ public:
             if (phase >= 1.0f) phase = 0.0f;
             reference_phase_ticks = static_cast<uint32_t>(
                 static_cast<uint64_t>(effective * 4294967296.0) & 0xFFFFFFFFull);
-            host_base_phase = wrap01(host_base_phase + host_phase_inc);
+            double step = host_phase_inc;
+            if (std::fabs(host_phase_corr_residual) > 0.0) {
+                const double max_corr = 0.5 * host_phase_inc;
+                double corr = host_phase_corr_residual * host_phase_corr_alpha;
+                if (corr > max_corr) corr = max_corr;
+                else if (corr < -max_corr) corr = -max_corr;
+                step += corr;
+                host_phase_corr_residual -= corr;
+                if (std::fabs(host_phase_corr_residual) < 1.0e-15) {
+                    host_phase_corr_residual = 0.0;
+                }
+            }
+            host_base_phase = wrap01(host_base_phase + step);
         } else
 #endif
         {
@@ -1310,11 +1347,19 @@ public:
     void set_lfo_phase(float normalized_phase) { lfo.setPhase(normalized_phase); }
     float lfo_phase() const { return lfo.phase_left(); }
 #if VIBE_ENABLE_HOST_PHASE_LOCK
-    void set_host_phase_lock(bool enabled, double base_phase, double phase_inc_per_sample, bool snap_phase) {
-        lfo.setHostPhaseLock(enabled, base_phase, phase_inc_per_sample, snap_phase);
+    void set_host_phase_lock(bool enabled,
+                             double base_phase,
+                             double phase_inc_per_sample,
+                             bool snap_phase,
+                             double phase_corr_residual = 0.0,
+                             double phase_corr_alpha = 0.0) {
+        lfo.setHostPhaseLock(enabled, base_phase, phase_inc_per_sample, snap_phase,
+                             phase_corr_residual, phase_corr_alpha);
     }
     double host_locked_phase() const { return lfo.hostBasePhase(); }
     bool is_host_phase_locked() const { return lfo.isHostPhaseLocked(); }
+    double host_phase_corr_residual() const { return lfo.hostPhaseCorrResidual(); }
+    double host_phase_corr_alpha() const { return lfo.hostPhaseCorrAlpha(); }
     float host_drift_phase_offset() const { return lfo.driftPhaseOffset(); }
     void set_host_drift_phase_offset(float offset) { lfo.setDriftPhaseOffset(offset); }
 #endif
@@ -1332,7 +1377,44 @@ public:
     void set_quality_mode(VibeQualityMode mode);
     VibeQualityMode quality_mode() const { return quality; }
 
-    // Internal topology selection: production defaults to creative Studio stereo.
+    // Internal topology & variant selection: production defaults to creative Studio stereo.
+    void set_processing_variant(ProcessingVariant variant) {
+        processing_variant = variant;
+        init_vibes();
+        reset_audio_state(true);
+    }
+    ProcessingVariant get_processing_variant() const { return processing_variant; }
+    void set_nominal_components(bool nominal) {
+        nominal_components = nominal;
+        init_vibes();
+        reset_audio_state(true);
+    }
+    bool is_nominal_components() const { return nominal_components; }
+    void set_optical_calibration(const OpticalCalibration &cal) {
+        custom_optical_calibration = true;
+        custom_optical_tolerance = cal.tolerance;
+        OpticalCalibration effective = nominal_components ? OpticalModel::make_nominal(cal) : cal;
+        for (int lane = 0; lane < 2; ++lane) {
+            OpticalModel &lamp = (lane == 0) ? reference_lamp : studio_lamp;
+            lamp.prepare(sample_rate_hz);
+            lamp.configure(effective, rng_seed);
+            lamp.set_lag(params.user.lamp_lag);
+            lamp.reset();
+            optical_frames[lane] = lamp.frame();
+        }
+        modulate_allpass(mod_res_l, mod_res_r);
+        modulate_legacy_network(mod_res_l, mod_res_r);
+        for (int i = 0; i < 8; ++i) {
+            greybox_coefs[i] = greybox_targets[i];
+        }
+    }
+    void clear_optical_calibration() {
+        custom_optical_calibration = false;
+        init_vibes();
+        reset_audio_state(false);
+    }
+    const OpticalCalibration &optical_calibration() const { return reference_lamp.calibration(); }
+
     void set_optical_topology(OpticalTopology topology) { optical_topology = topology; reset_audio_state(true); }
     OpticalTopology get_optical_topology() const { return optical_topology; }
     void set_optical_mode(OpticalMode mode) { optical_mode = mode; reset_audio_state(true); }
@@ -1351,6 +1433,20 @@ public:
     // Desktop characterization switches: numerical/feedback clamps stay active.
     void analysis_disable_auto_level(bool disable) { analysis_no_auto_level = disable; }
     void analysis_disable_wet_compensation(bool disable) { analysis_no_wet_comp = disable; }
+    void analysis_set_freeze_modulation(bool freeze) { analysis_freeze_modulation = freeze; }
+    bool analysis_is_modulation_frozen() const { return analysis_freeze_modulation; }
+    void analysis_settle_greybox_coefficients() {
+        for (int i = 0; i < 8; ++i) {
+            greybox_coefs[i] = greybox_targets[i];
+        }
+    }
+    GreyBoxStageCoefficients analysis_greybox_target(int i) const { return greybox_targets[i & 7]; }
+    GreyBoxStageCoefficients analysis_greybox_effective(int i) const { return greybox_coefs[i & 7]; }
+    float analysis_lamp_temperature(int lane = 0) const {
+        return (lane == 0) ? reference_lamp.temperature() : studio_lamp.temperature();
+    }
+    float analysis_stage_cap(int i) const { return C1[i & 7]; }
+    const VibeParams& analysis_vibe_params() const { return params; }
     float analysis_nonlinear_sample(float x, float drive, bool limiter, VibeOversampleState& state) {
         return limiter ? soft_clip_cubic_midpoint(x, state) : bjt_shape_midpoint(x, drive, state);
     }
@@ -1379,9 +1475,14 @@ private:
     VibeAAState analysis_aa_states[6];
 #endif
     bool nonlinear_automation_active = false;
+    ProcessingVariant processing_variant = ProcessingVariant::Studio;
+    bool nominal_components = false;
+    bool custom_optical_calibration = false;
+    float custom_optical_tolerance = 0.012f;
     float nonlinear_targets[4] = {};
 #if defined(VIBE_DESKTOP_ANALYSIS)
     bool analysis_no_auto_level = false, analysis_no_wet_comp = false;
+    bool analysis_freeze_modulation = false;
 #endif
 
     EffectLFO lfo;
@@ -1730,14 +1831,14 @@ private:
 };
 #endif
 
-Vibe::Vibe(float *efxoutl_, float *efxoutr_) : efxoutl(efxoutl_), efxoutr(efxoutr_) {
+inline Vibe::Vibe(float *efxoutl_, float *efxoutr_) : efxoutl(efxoutl_), efxoutr(efxoutr_) {
     set_voicing(VibeVoicing::ClassicChorus);
     smoothed_user = params.user;
     lfo.reseed(rng_seed ^ 0xA511E9B3u);
     update_time_constants();
 }
 
-void Vibe::prepare(float new_sample_rate_hz) {
+inline void Vibe::prepare(float new_sample_rate_hz) {
     sample_rate_hz = clampf(new_sample_rate_hz, kMinVibeSampleRateHz, kMaxVibeSampleRateHz);
     inv_sample_rate = 1.0f / sample_rate_hz;
     update_time_constants();
@@ -1745,7 +1846,7 @@ void Vibe::prepare(float new_sample_rate_hz) {
     reset_audio_state(false);
 }
 
-float Vibe::vibefilter(float data, fparams *ftype) {
+inline float Vibe::vibefilter(float data, fparams *ftype) {
     const float y0_raw = data * ftype->n0 + ftype->x1 * ftype->n1 - ftype->y1 * ftype->d1;
     const float y0 = zap_denormal(y0_raw);
     ftype->y1 = y0;
@@ -1753,7 +1854,7 @@ float Vibe::vibefilter(float data, fparams *ftype) {
     return y0;
 }
 
-void Vibe::update_time_constants() {
+inline void Vibe::update_time_constants() {
     const float lag = clampf(smoothed_user.lamp_lag, 0.35f, 2.50f);
     const float attack_sec = clampf(params.tuning.lamp_attack_sec * lag, 0.001f, 0.250f);
     const float release_sec = clampf(params.tuning.lamp_release_sec * lag, 0.001f, 0.500f);
@@ -1762,7 +1863,7 @@ void Vibe::update_time_constants() {
     lamp_release = 1.0f - expf(-inv_sample_rate / release_sec);
 }
 
-void Vibe::reseed(uint32_t seed) {
+inline void Vibe::reseed(uint32_t seed) {
     rng_seed = seed ? seed : 0x13579BDFu;
     sanitize_user_params(&params.user);
     smoothed_user = params.user;
@@ -1771,7 +1872,7 @@ void Vibe::reseed(uint32_t seed) {
     reset_audio_state(true);
 }
 
-void Vibe::set_user_params(const VibeUserParams &user) {
+inline void Vibe::set_user_params(const VibeUserParams &user) {
     params.user = user;
     sanitize_user_params(&params.user);
 }
@@ -1779,7 +1880,7 @@ void Vibe::set_user_params(const VibeUserParams &user) {
 // Standalone callers receive useful model defaults. Wrappers must apply their
 // authoritative user parameters afterwards; this is a character profile, not
 // a host factory program or a second persistent project state.
-void Vibe::set_voicing(VibeVoicing voicing_id) {
+inline void Vibe::set_voicing(VibeVoicing voicing_id) {
     const VibePreset preset = make_vibe_preset(voicing_id);
     params.user = preset.user;
     params.tuning = preset.tuning;
@@ -1797,7 +1898,7 @@ void Vibe::set_voicing(VibeVoicing voicing_id) {
     reset_audio_state(false);
 }
 
-void Vibe::set_quality_mode(VibeQualityMode mode) {
+inline void Vibe::set_quality_mode(VibeQualityMode mode) {
     VibeQualityMode next = VibeQualityMode::Standard;
     switch (mode) {
         case VibeQualityMode::Eco:
@@ -1823,7 +1924,7 @@ void Vibe::set_quality_mode(VibeQualityMode mode) {
     quality = next;
 }
 
-void Vibe::snap_smoothed_params() {
+inline void Vibe::snap_smoothed_params() {
     sanitize_user_params(&params.user);
     smoothed_user = params.user;
     optical_user = params.user;
@@ -1837,7 +1938,7 @@ void Vibe::snap_smoothed_params() {
     studio_lamp.set_lag(optical_user.lamp_lag);
 }
 
-void Vibe::clear_audio_history_keep_modulation() {
+inline void Vibe::clear_audio_history_keep_modulation() {
     fbl = 0.0f;
     fbr = 0.0f;
     fb_mid_l = {};
@@ -1877,7 +1978,7 @@ void Vibe::clear_audio_history_keep_modulation() {
     }
 }
 
-void Vibe::set_param(VibeParamId id, float value) {
+inline void Vibe::set_param(VibeParamId id, float value) {
     float *slot = vibe_param_slot(params.user, id);
     if (!slot) {
         return;
@@ -1888,7 +1989,7 @@ void Vibe::set_param(VibeParamId id, float value) {
     sanitize_user_params(&params.user);
 }
 
-void Vibe::set_param_normalized(VibeParamId id, float normalized) {
+inline void Vibe::set_param_normalized(VibeParamId id, float normalized) {
     const VibeParamSpec spec = vibe_param_spec(id);
     const float t = clampf(normalized, 0.0f, 1.0f);
     if (id == VibeParamId::LfoRateHz) {
@@ -1898,12 +1999,12 @@ void Vibe::set_param_normalized(VibeParamId id, float normalized) {
     set_param(id, spec.min_value + t * (spec.max_value - spec.min_value));
 }
 
-float Vibe::get_param(VibeParamId id) const {
+inline float Vibe::get_param(VibeParamId id) const {
     const float *slot = vibe_param_slot(params.user, id);
     return slot ? *slot : 0.0f;
 }
 
-float Vibe::get_param_normalized(VibeParamId id) const {
+inline float Vibe::get_param_normalized(VibeParamId id) const {
     const VibeParamSpec spec = vibe_param_spec(id);
     const float value = get_param(id);
     if (id == VibeParamId::LfoRateHz) {
@@ -1913,7 +2014,7 @@ float Vibe::get_param_normalized(VibeParamId id) const {
     return (span > 0.0f) ? clampf((value - spec.min_value) / span, 0.0f, 1.0f) : 0.0f;
 }
 
-void Vibe::update_smoothed_user_params(int frames) {
+inline void Vibe::update_smoothed_user_params(int frames) {
     sanitize_user_params(&params.user);
 
     const float block_time = (float)frames / sample_rate_hz;
@@ -1951,7 +2052,7 @@ void Vibe::update_smoothed_user_params(int frames) {
     sanitize_user_params(&smoothed_user);
 }
 
-float Vibe::bjt_shape_core(float data, float drive) {
+inline float Vibe::bjt_shape_core(float data, float drive) {
     if (params.legacy_saturation) {
         // Legacy path kept only for A/B comparison with historical behavior.
         return fast_soft_clip(data * drive) * params.tuning.bjt_gain_trim;
@@ -1961,11 +2062,11 @@ float Vibe::bjt_shape_core(float data, float drive) {
                              params.tuning.bjt_gain_trim, smoothed_user.sat_out_trim);
 }
 
-float Vibe::bjt_shape(float data, float drive) {
+inline float Vibe::bjt_shape(float data, float drive) {
     return bjt_shape_core(data, drive);
 }
 
-float Vibe::bjt_shape_midpoint(float data, float drive, VibeOversampleState &state) {
+inline float Vibe::bjt_shape_midpoint(float data, float drive, VibeOversampleState &state) {
     bool midpoint_enabled = quality == VibeQualityMode::High;
 #if defined(VIBE_DESKTOP_ANALYSIS)
     if(analysis_aa_override && !params.legacy_saturation) {
@@ -2004,7 +2105,7 @@ float Vibe::bjt_shape_midpoint(float data, float drive, VibeOversampleState &sta
     return zap_denormal(state.lp);
 }
 
-float Vibe::soft_clip_cubic_midpoint(float data, VibeOversampleState &state) {
+inline float Vibe::soft_clip_cubic_midpoint(float data, VibeOversampleState &state) {
     bool midpoint_enabled = quality == VibeQualityMode::High;
 #if defined(VIBE_DESKTOP_ANALYSIS)
     if(analysis_aa_override && !params.legacy_saturation && analysis_aa_modes[1]!=NonlinearAA::MidpointLegacy) {
@@ -2032,7 +2133,7 @@ float Vibe::soft_clip_cubic_midpoint(float data, VibeOversampleState &state) {
     state.lp += 0.72f * (y - state.lp);
     return zap_denormal(state.lp);
 }
-float Vibe::hp_pre(float x, float hz, float &x1, float &y1) {
+inline float Vibe::hp_pre(float x, float hz, float &x1, float &y1) {
     const float h = clampf(hz, params.tuning.pre_hpf_hz_min, params.tuning.pre_hpf_hz_max);
     const float a = expf(-2.0f * kPi * h * inv_sample_rate);
     const float y = a * (y1 + x - x1);
@@ -2041,7 +2142,7 @@ float Vibe::hp_pre(float x, float hz, float &x1, float &y1) {
     return y;
 }
 
-float Vibe::feedback_profile_process(float x, FeedbackProfile profile, VibeProfile vibe_profile, FeedbackMidState &mid_state) {
+inline float Vibe::feedback_profile_process(float x, FeedbackProfile profile, VibeProfile vibe_profile, FeedbackMidState &mid_state) {
     const FeedbackProfileCoefs coefs = feedback_profile_coefs(profile);
     const float hp_fc = clampf(coefs.hp_fc_hz, 250.0f, 700.0f);
     const float lp_fc = clampf(coefs.lp_fc_hz, 1000.0f, 1800.0f);
@@ -2065,12 +2166,12 @@ float Vibe::feedback_profile_process(float x, FeedbackProfile profile, VibeProfi
     return clampf(shaped, -1.25f, 1.25f);
 }
 
-float Vibe::wet_antialias_process(float x, float coeff, float &state) {
+inline float Vibe::wet_antialias_process(float x, float coeff, float &state) {
     state = zap_denormal(state + coeff * (x - state));
     return state;
 }
 
-float Vibe::tone_tilt_process(float x, float tilt, float &lp) {
+inline float Vibe::tone_tilt_process(float x, float tilt, float &lp) {
     const float fc = clampf(params.tuning.tilt_hz, 350.0f, 2600.0f);
     const float a = 1.0f - expf(-2.0f * kPi * fc * inv_sample_rate);
     lp = zap_denormal(lp + a * (x - lp));
@@ -2079,7 +2180,7 @@ float Vibe::tone_tilt_process(float x, float tilt, float &lp) {
     return x + amt * (0.85f * high - 0.65f * lp);
 }
 
-void Vibe::init_vibes() {
+inline void Vibe::init_vibes() {
     k = 2.0f * sample_rate_hz;
     R1 = 4700.0f;
     C2 = 1e-6f;
@@ -2095,14 +2196,19 @@ void Vibe::init_vibes() {
     mod_res_r = clampf(mod_res_r, params.tuning.ldr_min_ohms, params.tuning.ldr_max_ohms);
 
     uint32_t component_rng = rng_seed ^ 0x51F15EEDu;
-    channel_lamp_slew_l = clampf(1.0f + params.tuning.stage_time_spread * noise_bipolar(component_rng), 0.85f, 1.15f);
-    channel_lamp_slew_r = clampf(1.0f + params.tuning.stage_time_spread * noise_bipolar(component_rng), 0.85f, 1.15f);
+    if (nominal_components) {
+        channel_lamp_slew_l = 1.0f;
+        channel_lamp_slew_r = 1.0f;
+    } else {
+        channel_lamp_slew_l = clampf(1.0f + params.tuning.stage_time_spread * noise_bipolar(component_rng), 0.85f, 1.15f);
+        channel_lamp_slew_r = clampf(1.0f + params.tuning.stage_time_spread * noise_bipolar(component_rng), 0.85f, 1.15f);
+    }
     for (int i = 0; i < 8; i++) {
         const float mismatch_scale = (params.profile == VibeProfile::Modern) ? 0.75f : 1.15f;
         // The measured capacitor sequence establishes the double-beat. Keep
         // unit-to-unit tolerance subtle enough that it does not erase it.
         const float cap_tolerance = (params.profile == VibeProfile::Modern) ? 0.010f : 0.025f;
-        float cap_var = 1.0f + cap_tolerance * noise_bipolar(component_rng);
+        float cap_var = nominal_components ? 1.0f : (1.0f + cap_tolerance * noise_bipolar(component_rng));
         C1[i] = base_C1[i] * cap_var;
         // Table 1 average LDR measurements, normalized to stage 3. This keeps
         // the four cells optically distinct instead of using random mismatch
@@ -2110,9 +2216,9 @@ void Vibe::init_vibes() {
         static constexpr float kMeasuredLdrMeanScale[4] = {
             0.405f / 0.290f, 0.233f / 0.290f, 1.0f, 0.240f / 0.290f
         };
-        const float measured_ldr_amount = (params.profile == VibeProfile::Classic) ? 1.0f : 0.45f;
+        const float measured_ldr_amount = (params.profile == VibeProfile::Classic || processing_variant == ProcessingVariant::Reference) ? 1.0f : 0.45f;
         stage[i].ldr_mismatch = lerpf(1.0f, kMeasuredLdrMeanScale[i & 3], measured_ldr_amount)
-                                * (1.0f + (0.012f * mismatch_scale) * noise_bipolar(component_rng));
+                                * (nominal_components ? 1.0f : (1.0f + (0.012f * mismatch_scale) * noise_bipolar(component_rng)));
         // Channel lamp slew (not per-stage) gives mild optical inertia mismatch between L/R.
         stage[i].oldcvolt = 0.0f;
         en1[i] = k * R1 * C1[i];
@@ -2137,13 +2243,20 @@ void Vibe::init_vibes() {
 #endif
     }
     for (int lane = 0; lane < 2; ++lane) {
-        OpticalCalibration c;
-        c.lampAttack = params.tuning.lamp_attack_sec * 2.4f;
-        c.lampRelease = params.tuning.lamp_release_sec * 1.75f;
-        c.ldrCurve = 1.2f * clampf(params.tuning.ldr_curve / 7.6009f, 0.5f, 2.0f);
-        // Absolute cells carry their own statistics; do not apply Legacy's
-        // relative mean scaling a second time. Both lanes use one cell identity.
-        c.tolerance = 0.012f;
+        OpticalCalibration c = custom_optical_calibration ? reference_lamp.calibration() : OpticalCalibration{};
+        if (custom_optical_calibration) {
+            c.tolerance = custom_optical_tolerance;
+        } else {
+            c.lampAttack = params.tuning.lamp_attack_sec * 2.4f;
+            c.lampRelease = params.tuning.lamp_release_sec * 1.75f;
+            c.ldrCurve = 1.2f * clampf(params.tuning.ldr_curve / 7.6009f, 0.5f, 2.0f);
+            // Absolute cells carry their own statistics; do not apply Legacy's
+            // relative mean scaling a second time. Both lanes use one cell identity.
+            c.tolerance = 0.012f;
+        }
+        if (nominal_components) {
+            c.tolerance = 0.0f;
+        }
         (lane == 0 ? reference_lamp : studio_lamp).prepare(sample_rate_hz);
         (lane == 0 ? reference_lamp : studio_lamp).configure(c, rng_seed);
         (lane == 0 ? reference_lamp : studio_lamp).set_lag(params.user.lamp_lag);
@@ -2159,14 +2272,14 @@ void Vibe::init_vibes() {
     }
 }
 
-void Vibe::set_filter_coefs(fparams &target, float n0, float n1, float d1) {
+inline void Vibe::set_filter_coefs(fparams &target, float n0, float n1, float d1) {
     target.n0 = clampf(n0, -8.0f, 8.0f);
     target.n1 = clampf(n1, -8.0f, 8.0f);
     // Keep the single-pole sections strictly inside the unit circle while coefficients move.
     target.d1 = clampf(d1, -0.9995f, 0.9995f);
 }
 
-void Vibe::reset_audio_state(bool reset_lfo) {
+inline void Vibe::reset_audio_state(bool reset_lfo) {
     optical_user = params.user;
     for (int lane = 0; lane < 2; ++lane) {
         (lane == 0 ? reference_lamp : studio_lamp).reset();
@@ -2227,6 +2340,9 @@ void Vibe::reset_audio_state(bool reset_lfo) {
 
     if (reset_lfo) {
         lfo.reseed(rng_seed ^ 0xA511E9B3u);
+#if defined(VIBE_DESKTOP_ANALYSIS)
+        analysis_freeze_modulation = false;
+#endif
     }
 
     // Reset should land on the static filter positions, not slew audibly from 0.
@@ -2237,23 +2353,26 @@ void Vibe::reset_audio_state(bool reset_lfo) {
     }
 }
 
-void Vibe::modulate_allpass(float res_l, float res_r) {
+inline void Vibe::modulate_allpass(float res_l, float res_r) {
     // Measured on the original unit used in the DAFx-19 study (Table 1).
     static constexpr float kEmitterGain[4] = {1.01f, 0.98f, 0.97f, 0.95f};
     static constexpr float kCollectorGain[4] = {1.11f, 1.09f, 1.10f, 1.09f};
     constexpr float kDcBlockCap = 1.0e-6f;
+    const bool reference_variant = (processing_variant == ProcessingVariant::Reference);
+    const bool use_reference_optical = reference_variant || (optical_mode == OpticalMode::ReferenceOptical);
     for (int i = 0; i < 8; i++) {
         const float base_res = (i < 4) ? res_l : res_r;
         float min_stage_res_val = params.tuning.ldr_min_ohms;
 #if VIBE_LIMIT_470PF_STAGE
         min_stage_res_val = fmaxf(min_stage_res_val, min_stage_res[i]);
 #endif
-        const float stage_res = clampf(optical_mode == OpticalMode::ReferenceOptical ? optical_frames[i/4].resistance[i&3] : base_res * stage[i].ldr_mismatch,
-                                       optical_mode == OpticalMode::ReferenceOptical ? fmaxf(min_stage_res[i], reference_lamp.cell_min(i&3)) : min_stage_res_val,
-                                       optical_mode == OpticalMode::ReferenceOptical ? reference_lamp.cell_max(i&3) : params.tuning.ldr_max_ohms);
+        const int lane_idx = reference_variant ? 0 : (i / 4);
+        const float stage_res = clampf(use_reference_optical ? optical_frames[lane_idx].resistance[i&3] : base_res * stage[i].ldr_mismatch,
+                                       use_reference_optical ? fmaxf(min_stage_res[i], reference_lamp.cell_min(i&3)) : min_stage_res_val,
+                                       use_reference_optical ? reference_lamp.cell_max(i&3) : params.tuning.ldr_max_ohms);
         const float currentRv = 4700.0f + stage_res;
         const int cell = i & 3;
-        const float model_amount = (params.profile == VibeProfile::Classic) ? 1.0f : 0.45f;
+        const float model_amount = (reference_variant || params.profile == VibeProfile::Classic) ? 1.0f : 0.45f;
         const float emitter_gain = lerpf(1.0f, kEmitterGain[cell], model_amount);
         const float collector_gain = lerpf(1.0f, kCollectorGain[cell], model_amount);
         const float effective_dc_cap = kDcBlockCap / fmaxf(model_amount, 0.001f);
@@ -2262,7 +2381,7 @@ void Vibe::modulate_allpass(float res_l, float res_r) {
     }
 }
 
-void Vibe::modulate_legacy_network(float res_l, float res_r) {
+inline void Vibe::modulate_legacy_network(float res_l, float res_r) {
     for (int i = 0; i < 8; i++) {
         const float base_res = (i < 4) ? res_l : res_r;
         // Clamp the stage LDR emulation after mismatch so the network never sees non-physical extremes.
@@ -2306,7 +2425,7 @@ void Vibe::modulate_legacy_network(float res_l, float res_r) {
     }
 }
 
-void Vibe::modulate(float res_l, float res_r) {
+inline void Vibe::modulate(float res_l, float res_r) {
     if (params.legacy_saturation) {
         modulate_legacy_network(res_l, res_r);
     } else {
@@ -2315,7 +2434,7 @@ void Vibe::modulate(float res_l, float res_r) {
 }
 
 
-float Vibe::greybox_phase_network_process(float x, int first_stage, float coeff_slew) {
+inline float Vibe::greybox_phase_network_process(float x, int first_stage, float coeff_slew) {
     float y = x;
     const int end = first_stage + 4;
     for (int j = first_stage; j < end; ++j) {
@@ -2330,7 +2449,7 @@ float Vibe::greybox_phase_network_process(float x, int first_stage, float coeff_
     return y;
 }
 
-float Vibe::studio_output_gain(float input_drive, float feedback, float mix, float auto_level, float output_gain) {
+inline float Vibe::studio_output_gain(float input_drive, float feedback, float mix, float auto_level, float output_gain) {
     const float stress = 0.55f * clampf((input_drive - 0.5f) / 5.5f, 0.0f, 1.0f)
                        + 0.18f * clampf(feedback / 0.70f, 0.0f, 1.0f)
                        + 0.27f * mix * mix;
@@ -2343,7 +2462,7 @@ float Vibe::studio_output_gain(float input_drive, float feedback, float mix, flo
     return output_gain * output_trim_smoothed;
 }
 
-void Vibe::studio_process_wet(float &wet_l, float &wet_r, float stereo_width, float mono_compat,
+inline void Vibe::studio_process_wet(float &wet_l, float &wet_r, float stereo_width, float mono_compat,
                          float chorus_stereo_focus, float notch_focus, float classic_stereo_reduction,
                          float depth, float mix_center, float mix, float wet_env_attack,
                          float wet_env_release, float auto_level, uint32_t sample_index) {
@@ -2397,7 +2516,7 @@ void Vibe::studio_process_wet(float &wet_l, float &wet_r, float stereo_width, fl
 
 }
 
-void Vibe::out(float *smpsl, float *smpsr, int frames) {
+inline void Vibe::out(float *smpsl, float *smpsr, int frames) {
     frames = (frames < 0) ? 0 : ((frames > PERIOD) ? PERIOD : frames);
     if (frames == 0) return;
 
@@ -2473,6 +2592,7 @@ void Vibe::out(float *smpsl, float *smpsr, int frames) {
 #if VIBE_DIAG_FREEZE_MODULATION || VIBE_COEFF_UPDATE_PER_SAMPLE
     (void)coeff_update_period;
 #endif
+    const bool reference_variant = (processing_variant == ProcessingVariant::Reference);
 
     for (int i = 0; i < frames; i++) {
         const uint32_t sample_index = processed_sample_count++;
@@ -2486,56 +2606,64 @@ void Vibe::out(float *smpsl, float *smpsr, int frames) {
             smoothed_user.sat_out_trim = sat_trim_ramp.tick();
         }
 
-        float lfol = 0.0f, lfor = 0.0f;
-        // Optional drift embellishment stays in the LFO call to preserve RNG/order.
-        const bool reference = optical_mode == OpticalMode::ReferenceOptical;
-        if (reference) {
-            const float a = optical_control_alpha;
-            optical_user.depth += a * (params.user.depth - optical_user.depth);
-            optical_user.lfo_rate_hz += a * (params.user.lfo_rate_hz - optical_user.lfo_rate_hz);
-            optical_user.lamp_lag += a * (params.user.lamp_lag - optical_user.lamp_lag);
-            optical_user.sweep_min += a * (params.user.sweep_min - optical_user.sweep_min);
-            optical_user.sweep_max += a * (params.user.sweep_max - optical_user.sweep_max);
-            optical_user.stereo_width += a * (params.user.stereo_width - optical_user.stereo_width);
-            optical_user.drift_amount += a * (params.user.drift_amount - optical_user.drift_amount);
-            optical_user.drift_rate_hz += a * (params.user.drift_rate_hz - optical_user.drift_rate_hz);
-            optical_user.tempo_sync = params.user.tempo_sync;
-            optical_user.tempo_bpm = params.user.tempo_bpm;
-            optical_user.tempo_division_beats = params.user.tempo_division_beats;
-            if ((sample_index % 32u) == 0u) {
-                reference_lamp.set_lag(optical_user.lamp_lag);
-                studio_lamp.set_lag(optical_user.lamp_lag);
-            }
-        }
-        auto reference_lfo_user = optical_user;
-        if (optical_topology == OpticalTopology::SingleLampReference) {
-            reference_lfo_user.stereo_width = 0;
-            reference_lfo_user.drift_amount = 0;
-        }
-        lfo.processSample(&lfol, &lfor, reference ? reference_lfo_user : smoothed_user, params.tuning, params.lfo_shape, params.profile, drift_alpha, lfo_smoothing, inv_sample_rate, reference);
-
         const float depth = depth_ramp.tick();
         const float sweep_min = sweep_min_ramp.tick();
         const float sweep_max = sweep_max_ramp.tick();
-        if (optical_mode == OpticalMode::LegacyOptical) {
-            process_legacy_optical(lfol, lfor, depth, sweep_min, sweep_max, ldr_curve_scale, ldr_coeff_alpha);
-        } else {
-            optical_frames[0] = reference_lamp.process_sample(lfo.phase_left(), lfol, optical_user.depth, optical_user.sweep_min, optical_user.sweep_max);
-            optical_frames[1] = optical_topology == OpticalTopology::SingleLampReference
-                ? optical_frames[0]
-                : studio_lamp.process_sample(lfo.phase_right(), lfor, optical_user.depth, optical_user.sweep_min, optical_user.sweep_max);
-            lamp_state_l = reference_lamp.temperature();
-            lamp_state_r = optical_topology == OpticalTopology::SingleLampReference ? lamp_state_l : studio_lamp.temperature();
-        }
+#if defined(VIBE_DESKTOP_ANALYSIS)
+        if (!analysis_freeze_modulation)
+#endif
+        {
+            float lfol = 0.0f, lfor = 0.0f;
+            // Optional drift embellishment stays in the LFO call to preserve RNG/order.
+            const bool reference = reference_variant || (optical_mode == OpticalMode::ReferenceOptical);
+            const OpticalTopology eff_topology = reference_variant ? OpticalTopology::SingleLampReference : optical_topology;
+            if (reference) {
+                const float a = optical_control_alpha;
+                optical_user.depth += a * (params.user.depth - optical_user.depth);
+                optical_user.lfo_rate_hz += a * (params.user.lfo_rate_hz - optical_user.lfo_rate_hz);
+                optical_user.lamp_lag += a * (params.user.lamp_lag - optical_user.lamp_lag);
+                optical_user.sweep_min += a * (params.user.sweep_min - optical_user.sweep_min);
+                optical_user.sweep_max += a * (params.user.sweep_max - optical_user.sweep_max);
+                optical_user.stereo_width += a * (params.user.stereo_width - optical_user.stereo_width);
+                optical_user.drift_amount += a * (params.user.drift_amount - optical_user.drift_amount);
+                optical_user.drift_rate_hz += a * (params.user.drift_rate_hz - optical_user.drift_rate_hz);
+                optical_user.tempo_sync = params.user.tempo_sync;
+                optical_user.tempo_bpm = params.user.tempo_bpm;
+                optical_user.tempo_division_beats = params.user.tempo_division_beats;
+                if ((sample_index % 32u) == 0u) {
+                    reference_lamp.set_lag(optical_user.lamp_lag);
+                    studio_lamp.set_lag(optical_user.lamp_lag);
+                }
+            }
+            auto reference_lfo_user = optical_user;
+            if (eff_topology == OpticalTopology::SingleLampReference) {
+                reference_lfo_user.stereo_width = 0.0f;
+                reference_lfo_user.drift_amount = 0.0f;
+            }
+            lfo.processSample(&lfol, &lfor, reference ? reference_lfo_user : smoothed_user, params.tuning,
+                              reference_variant ? LfoShape::Sine : params.lfo_shape, params.profile,
+                              drift_alpha, lfo_smoothing, inv_sample_rate, reference);
+
+            if (!reference_variant && optical_mode == OpticalMode::LegacyOptical) {
+                process_legacy_optical(lfol, lfor, depth, sweep_min, sweep_max, ldr_curve_scale, ldr_coeff_alpha);
+            } else {
+                optical_frames[0] = reference_lamp.process_sample(lfo.phase_left(), lfol, optical_user.depth, optical_user.sweep_min, optical_user.sweep_max);
+                optical_frames[1] = eff_topology == OpticalTopology::SingleLampReference
+                    ? optical_frames[0]
+                    : studio_lamp.process_sample(lfo.phase_right(), lfor, optical_user.depth, optical_user.sweep_min, optical_user.sweep_max);
+                lamp_state_l = reference_lamp.temperature();
+                lamp_state_r = eff_topology == OpticalTopology::SingleLampReference ? lamp_state_l : studio_lamp.temperature();
+            }
 #if !VIBE_DIAG_FREEZE_MODULATION
 #if VIBE_COEFF_UPDATE_PER_SAMPLE
-        modulate(mod_res_l, mod_res_r);
-#else
-        if (coeff_update_period == 1 || (sample_index % (uint32_t)coeff_update_period) == 0u) {
             modulate(mod_res_l, mod_res_r);
+#else
+            if (coeff_update_period == 1 || (sample_index % (uint32_t)coeff_update_period) == 0u) {
+                modulate(mod_res_l, mod_res_r);
+            }
+#endif
+#endif
         }
-#endif
-#endif
 
         const float feedback_knob = nonlinear_automation_active ? smoothed_user.feedback : fb_ramp.tick();
 #if VIBE_DIAG_DISABLE_FEEDBACK
@@ -2548,6 +2676,24 @@ void Vibe::out(float *smpsl, float *smpsr, int frames) {
         const float output_gain = gain_ramp.tick();
         const float pre_hpf_hz = pre_hpf_ramp.tick();
         const float tone_tilt = tone_tilt_ramp.tick();
+
+        if (reference_variant) {
+            // Physically oriented Reference path: single lamp, four asymmetric grey-box
+            // stages, no global feedback loop, and no creative Studio sweetening/comp.
+            fbl = 0.0f;
+            fbr = 0.0f;
+            const float dry_raw_l = smpsl[i];
+            const float dry_raw_r = smpsr ? smpsr[i] : smpsl[i];
+            const float proc_l = hp_pre(dry_raw_l, pre_hpf_hz, pre_hpf_x1_l, pre_hpf_y1_l);
+            const float proc_r = hp_pre(dry_raw_r, pre_hpf_hz, pre_hpf_x1_r, pre_hpf_y1_r);
+            const float wet_l = clampf(greybox_phase_network_process(proc_l, 0, ldr_coeff_alpha), -8.0f, 8.0f);
+            const float wet_r = clampf(greybox_phase_network_process(proc_r, 4, ldr_coeff_alpha), -8.0f, 8.0f);
+            const float mixed_l = mode_chorus ? (dry_raw_l * (1.0f - mix) + wet_l * mix) : wet_l;
+            const float mixed_r = mode_chorus ? (dry_raw_r * (1.0f - mix) + wet_r * mix) : wet_r;
+            efxoutl[i] = output_gain * lpanning * mixed_l;
+            efxoutr[i] = output_gain * rpanning * mixed_r;
+            continue;
+        }
         const float mix_center = 4.0f * mix * (1.0f - mix);
         const float notch_mix_window = 0.20f + 0.80f * mix_center;
         const float notch_focus = clampf(chorus_notch_depth * depth * notch_mix_window, 0.0f, 1.20f);
@@ -2684,7 +2830,7 @@ void Vibe::out(float *smpsl, float *smpsr, int frames) {
 }
 
 // Exact M0/M1 optical arithmetic retained for offline regression.
-void Vibe::process_legacy_optical(float lfol, float lfor, float depth, float sweep_min, float sweep_max, float ldr_curve_scale, float ldr_coeff_alpha) {
+inline void Vibe::process_legacy_optical(float lfol, float lfor, float depth, float sweep_min, float sweep_max, float ldr_curve_scale, float ldr_coeff_alpha) {
         const float sweep_span = clampf(sweep_max - sweep_min, 0.0f, 1.0f);
         const float target_l = sweep_min + depth * lfol * sweep_span;
         const float target_r = sweep_min + depth * lfor * sweep_span;

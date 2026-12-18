@@ -47,8 +47,16 @@ jobs:
 
       - name: Run ThreadSanitizer on coherent parameter sync
         run: |
-          g++ -std=c++17 -O2 -g -fsanitize=thread -pthread -Iplugin/juce desktop_tools/src/coherent_param_sync_test.cpp -o build/desktop_tools/coherent_param_sync_tsan
-          ./build/desktop_tools/coherent_param_sync_tsan
+          g++ --version
+          cmake -S desktop_tools -B build/desktop_tools_tsan -G Ninja -DPICO2VIBE_ENABLE_TSAN=ON
+          cmake --build build/desktop_tools_tsan --target coherent_param_sync_test -j
+          ./build/desktop_tools_tsan/coherent_param_sync_test
+
+      - name: Run ASan, UBSan and bounds assertions on M5.1 desktop tests
+        run: |
+          cmake -S desktop_tools -B build/desktop_tools_san -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DPICO2VIBE_ENABLE_BOUNDS_CHECK=ON -DPICO2VIBE_ENABLE_ASAN_UBSAN=ON
+          cmake --build build/desktop_tools_san -j
+          ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 ctest --test-dir build/desktop_tools_san --output-on-failure
 
       - name: Show build output
         run: |

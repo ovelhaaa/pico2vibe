@@ -1,0 +1,8 @@
+component,m41_bytes,m5_bytes,delta_bytes,notes
+OpticalModel,1816,1816,0,Added const calibration() and static make_nominal() only; zero new fields
+Vibe (production VST/desktop x64),6224,6224,0,"Packed processing_variant, nominal_components, custom_optical_calibration into existing bool padding"
+Vibe (PICO_ON_DEVICE=1 x64),6168,6176,8,Zero host phase-lock overhead preserved; +8 B from x64 alignment/padding with M5 nominal/variant flags
+RP2350 firmware ELF static RAM (.bss),11428,11432,4,"text 94664 -> 98416 B (+3752 B flash), data 0 B, bss +4 B (arm-none-eabi-size)"
+RP2350 firmware ELF flash (.text),94664,98416,3752,"Release ARM32 build with Reference variant support, zero -Wdouble-promotion warnings"
+Vibe (desktop analysis VIBE_DESKTOP_ANALYSIS=1),6960,6960,0,Includes experimental desktop AA states
+Audio callback heap allocations (Studio & Reference),0,0,0,Verified by studio_compatibility_test (new/delete counter) and JUCE realtime_allocation_test

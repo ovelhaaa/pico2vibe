@@ -6,6 +6,7 @@
 
 struct StereoBuffer {
     uint32_t sample_rate = 0;
+    uint16_t source_channels = 2;
     std::vector<float> left;
     std::vector<float> right;
 };

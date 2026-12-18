@@ -1,0 +1,79 @@
+=== Compiler & Sanitizer Probe (Windows MinGW-W64) ===
+g++.exe (MinGW-W64 x86_64-ucrt-posix-seh, built by Brecht Sanders, r2) 14.2.0
+Copyright (C) 2024 Free Software Foundation, Inc.
+This is free software; see the source for copying conditions.  There is NO
+warranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+
+(built by Brecht Sanders, r2) clang version 19.1.1
+Target: x86_64-w64-windows-gnu
+Thread model: posix
+InstalledDir: C:/Users/devx/AppData/Local/Microsoft/WinGet/Packages/BrechtSanders.WinLibs.POSIX.UCRT.LLVM_Microsoft.Winget.Source_8wekyb3d8bbwe/mingw64/bin
+--- Testing g++ -fsanitize=thread ---
+-- The CXX compiler identification is GNU 14.2.0
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: C:/Users/devx/AppData/Local/Microsoft/WinGet/Packages/BrechtSanders.WinLibs.POSIX.UCRT.LLVM_Microsoft.Winget.Source_8wekyb3d8bbwe/mingw64/bin/g++.exe - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success
+-- Found Threads: TRUE
+-- Configuring done (5.6s)
+-- Generating done (0.3s)
+-- Build files have been written to: C:/progs/pico/pico2vibe/build/m4-1/desktop_tsan_probe_gcc
+[1/2] Building CXX object CMakeFiles/coherent_param_sync_test.dir/src/coherent_param_sync_test.cpp.obj
+In file included from C:/Users/devx/AppData/Local/Microsoft/WinGet/Packages/BrechtSanders.WinLibs.POSIX.UCRT.LLVM_Microsoft.Winget.Source_8wekyb3d8bbwe/mingw64/include/c++/14.2.0/atomic:50,
+                 from C:/progs/pico/pico2vibe/plugin/juce/RuntimeSync.h:4,
+                 from C:/progs/pico/pico2vibe/desktop_tools/src/coherent_param_sync_test.cpp:1:
+In function 'void std::atomic_thread_fence(memory_order)',
+    inlined from 'pico2vibe::runtime::AudioParamSnapshot pico2vibe::runtime::CoherentParamSync::readCoherent(RawReader&&) [with RawReader = main()::<lambda()>::<lambda(pico2vibe::runtime::AudioParamSnapshot&)>]' at C:/progs/pico/pico2vibe/plugin/juce/RuntimeSync.h:85:33:
+C:/Users/devx/AppData/Local/Microsoft/WinGet/Packages/BrechtSanders.WinLibs.POSIX.UCRT.LLVM_Microsoft.Winget.Source_8wekyb3d8bbwe/mingw64/include/c++/14.2.0/bits/atomic_base.h:146:26: warning: 'atomic_thread_fence' is not supported with '-fsanitize=thread' [-Wtsan]
+  146 |   { __atomic_thread_fence(int(__m)); }
+      |     ~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~
+In function 'void std::atomic_thread_fence(memory_order)',
+    inlined from 'pico2vibe::runtime::AudioParamSnapshot pico2vibe::runtime::CoherentParamSync::readCoherent(RawReader&&) [with RawReader = main()::<lambda()>::<lambda(pico2vibe::runtime::AudioParamSnapshot&)>]' at C:/progs/pico/pico2vibe/plugin/juce/RuntimeSync.h:93:33:
+C:/Users/devx/AppData/Local/Microsoft/WinGet/Packages/BrechtSanders.WinLibs.POSIX.UCRT.LLVM_Microsoft.Winget.Source_8wekyb3d8bbwe/mingw64/include/c++/14.2.0/bits/atomic_base.h:146:26: warning: 'atomic_thread_fence' is not supported with '-fsanitize=thread' [-Wtsan]
+  146 |   { __atomic_thread_fence(int(__m)); }
+      |     ~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~
+In function 'void std::atomic_thread_fence(memory_order)',
+    inlined from 'pico2vibe::runtime::AudioParamSnapshot pico2vibe::runtime::CoherentParamSync::readCoherent(RawReader&&) [with RawReader = main()::<lambda(pico2vibe::runtime::AudioParamSnapshot&)>]' at C:/progs/pico/pico2vibe/plugin/juce/RuntimeSync.h:85:33:
+C:/Users/devx/AppData/Local/Microsoft/WinGet/Packages/BrechtSanders.WinLibs.POSIX.UCRT.LLVM_Microsoft.Winget.Source_8wekyb3d8bbwe/mingw64/include/c++/14.2.0/bits/atomic_base.h:146:26: warning: 'atomic_thread_fence' is not supported with '-fsanitize=thread' [-Wtsan]
+  146 |   { __atomic_thread_fence(int(__m)); }
+      |     ~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~
+In function 'void std::atomic_thread_fence(memory_order)',
+    inlined from 'pico2vibe::runtime::AudioParamSnapshot pico2vibe::runtime::CoherentParamSync::readCoherent(RawReader&&) [with RawReader = main()::<lambda(pico2vibe::runtime::AudioParamSnapshot&)>]' at C:/progs/pico/pico2vibe/plugin/juce/RuntimeSync.h:93:33:
+C:/Users/devx/AppData/Local/Microsoft/WinGet/Packages/BrechtSanders.WinLibs.POSIX.UCRT.LLVM_Microsoft.Winget.Source_8wekyb3d8bbwe/mingw64/include/c++/14.2.0/bits/atomic_base.h:146:26: warning: 'atomic_thread_fence' is not supported with '-fsanitize=thread' [-Wtsan]
+  146 |   { __atomic_thread_fence(int(__m)); }
+      |     ~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~
+[2/2] Linking CXX executable coherent_param_sync_test.exe
+FAILED: coherent_param_sync_test.exe 
+C:\Windows\system32\cmd.exe /C "cd . && C:\Users\devx\AppData\Local\Microsoft\WinGet\Packages\BrechtSanders.WinLibs.POSIX.UCRT.LLVM_Microsoft.Winget.Source_8wekyb3d8bbwe\mingw64\bin\g++.exe  -fsanitize=thread CMakeFiles/coherent_param_sync_test.dir/src/coherent_param_sync_test.cpp.obj -o coherent_param_sync_test.exe -Wl,--out-implib,libcoherent_param_sync_test.dll.a -Wl,--major-image-version,0,--minor-image-version,0  -lkernel32 -luser32 -lgdi32 -lwinspool -lshell32 -lole32 -loleaut32 -luuid -lcomdlg32 -ladvapi32 && cd ."
+C:/Users/devx/AppData/Local/Microsoft/WinGet/Packages/BrechtSanders.WinLibs.POSIX.UCRT.LLVM_Microsoft.Winget.Source_8wekyb3d8bbwe/mingw64/bin/../lib/gcc/x86_64-w64-mingw32/14.2.0/../../../../x86_64-w64-mingw32/bin/ld.exe: cannot find -ltsan: No such file or directory
+
+collect2.exe: error: ld returned 1 exit status
+ninja: build stopped: subcommand failed.
+--- Testing clang++ -fsanitize=thread ---
+-- The CXX compiler identification is Clang 19.1.1
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: C:/Users/devx/AppData/Local/Microsoft/WinGet/Packages/BrechtSanders.WinLibs.POSIX.UCRT.LLVM_Microsoft.Winget.Source_8wekyb3d8bbwe/mingw64/bin/clang++.exe - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Failed
+-- Looking for pthread_create in pthreads
+-- Looking for pthread_create in pthreads - not found
+-- Looking for pthread_create in pthread
+-- Looking for pthread_create in pthread - found
+-- Found Threads: TRUE
+-- Configuring done (9.6s)
+-- Generating done (0.2s)
+-- Build files have been written to: C:/progs/pico/pico2vibe/build/m4-1/desktop_tsan_probe_clang
+[1/2] Building CXX object CMakeFiles/coherent_param_sync_test.dir/src/coherent_param_sync_test.cpp.obj
+FAILED: CMakeFiles/coherent_param_sync_test.dir/src/coherent_param_sync_test.cpp.obj 
+C:\Users\devx\AppData\Local\Microsoft\WinGet\Packages\BrechtSanders.WinLibs.POSIX.UCRT.LLVM_Microsoft.Winget.Source_8wekyb3d8bbwe\mingw64\bin\clang++.exe -DVIBE_DESKTOP_ANALYSIS=1 -IC:/progs/pico/pico2vibe/desktop_tools/src -IC:/progs/pico/pico2vibe/desktop_tools/../src -std=gnu++17 -Wall -Wextra -Wpedantic -fsanitize=thread -g -fno-omit-frame-pointer -MD -MT CMakeFiles/coherent_param_sync_test.dir/src/coherent_param_sync_test.cpp.obj -MF CMakeFiles\coherent_param_sync_test.dir\src\coherent_param_sync_test.cpp.obj.d -o CMakeFiles/coherent_param_sync_test.dir/src/coherent_param_sync_test.cpp.obj -c C:/progs/pico/pico2vibe/desktop_tools/src/coherent_param_sync_test.cpp
+clang++: error: unsupported option '-fsanitize=thread' for target 'x86_64-w64-windows-gnu'
+
+ninja: build stopped: subcommand failed.
+--- Running coherent_param_sync_test (non-TSan Windows host stress) ---
+coherent_param_sync_test passed: producer_batches=150000 consumer_reads=794646 observer_checks=6495593

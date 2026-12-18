@@ -1,5 +1,6 @@
 #include "processor.hpp"
 #include "wav_io.hpp"
+#include "analysis_profiles.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -19,7 +20,7 @@ namespace fs = std::filesystem;
 
 namespace {
 
-constexpr uint32_t kSampleRate = 44100;
+uint32_t g_sample_rate = 44100;
 constexpr double kPi = 3.14159265358979323846;
 
 struct RunConfig {
@@ -30,8 +31,11 @@ struct RunConfig {
     float guitar_seconds = 4.0f;
     float sine_seconds = 2.0f;
     float impulse_seconds = 1.0f;
+    uint32_t sample_rate_hz = 44100;
     fs::path compare_to;
     UnivibeParams::QualityMode quality_mode = UnivibeParams::QualityMode::standard;
+    bool reference_variant = false;
+    bool nominal_components = false;
     bool single_lamp_reference = false;
     bool legacy_optical = false;
     bool original_factory_levels = false;
@@ -65,6 +69,9 @@ void usage() {
         << "  --compare-to <pasta>           Pasta de baseline para gerar diff de summary\n"
         << "  --optical <legacy|reference>    Optical path only; same grey-box/audio DSP\n"
         << "  --topology <reference|studio>    Single physical lamp or production stereo (default studio)\n"
+        << "  --variant <studio|reference>     Full Studio production path or physical Reference variant\n"
+        << "  --nominal-components             Disable seeded capacitor/LDR tolerances\n"
+        << "  --sample-rate <Hz>               Sample rate (default 44100)\n"
         << "  --factory-levels <baseline|current> Frozen M0/M1 or current factory gains\n"
         << "  --quality <eco|standard|high>  Qualidade do DSP (padrao: standard)\n"
         << "  --tempo-sync                   Sincroniza LFO ao BPM/divisao\n"
@@ -345,14 +352,14 @@ float db_to_gain(float db) {
 
 StereoBuffer make_buffer(size_t n) {
     StereoBuffer b;
-    b.sample_rate = kSampleRate;
+    b.sample_rate = g_sample_rate;
     b.left.assign(n, 0.0f);
     b.right.assign(n, 0.0f);
     return b;
 }
 
 StereoBuffer generate_impulse(float seconds) {
-    size_t n = static_cast<size_t>(std::max(0.1f, seconds) * static_cast<float>(kSampleRate));
+    size_t n = static_cast<size_t>(std::max(0.1f, seconds) * static_cast<float>(g_sample_rate));
     StereoBuffer b = make_buffer(n);
     b.left[0] = 1.0f;
     b.right[0] = 1.0f;
@@ -360,10 +367,10 @@ StereoBuffer generate_impulse(float seconds) {
 }
 
 StereoBuffer generate_sine(float freq_hz, float level_db, float seconds) {
-    size_t n = static_cast<size_t>(std::max(0.1f, seconds) * static_cast<float>(kSampleRate));
+    size_t n = static_cast<size_t>(std::max(0.1f, seconds) * static_cast<float>(g_sample_rate));
     StereoBuffer b = make_buffer(n);
     const float amp = db_to_gain(level_db);
-    const double w = 2.0 * kPi * static_cast<double>(freq_hz) / static_cast<double>(kSampleRate);
+    const double w = 2.0 * kPi * static_cast<double>(freq_hz) / static_cast<double>(g_sample_rate);
     for (size_t i = 0; i < n; ++i) {
         float s = amp * static_cast<float>(std::sin(w * static_cast<double>(i)));
         b.left[i] = s;
@@ -373,14 +380,14 @@ StereoBuffer generate_sine(float freq_hz, float level_db, float seconds) {
 }
 
 StereoBuffer generate_log_sweep(float f0, float f1, float seconds) {
-    size_t n = static_cast<size_t>(std::max(0.1f, seconds) * static_cast<float>(kSampleRate));
+    size_t n = static_cast<size_t>(std::max(0.1f, seconds) * static_cast<float>(g_sample_rate));
     StereoBuffer b = make_buffer(n);
     const double T = static_cast<double>(seconds);
     const double ratio = std::log(static_cast<double>(f1) / static_cast<double>(f0));
     const double K = (2.0 * kPi * static_cast<double>(f0) * T) / ratio;
 
     for (size_t i = 0; i < n; ++i) {
-        const double t = static_cast<double>(i) / static_cast<double>(kSampleRate);
+        const double t = static_cast<double>(i) / static_cast<double>(g_sample_rate);
         const double phase = K * (std::exp((t / T) * ratio) - 1.0);
         float s = 0.8f * static_cast<float>(std::sin(phase));
         b.left[i] = s;
@@ -390,12 +397,12 @@ StereoBuffer generate_log_sweep(float f0, float f1, float seconds) {
 }
 
 StereoBuffer generate_guitar_like(float seconds) {
-    size_t n = static_cast<size_t>(std::max(0.1f, seconds) * static_cast<float>(kSampleRate));
+    size_t n = static_cast<size_t>(std::max(0.1f, seconds) * static_cast<float>(g_sample_rate));
     StereoBuffer b = make_buffer(n);
 
     const float f0 = 110.0f;
     for (size_t i = 0; i < n; ++i) {
-        const float t = static_cast<float>(i) / static_cast<float>(kSampleRate);
+        const float t = static_cast<float>(i) / static_cast<float>(g_sample_rate);
         const float atk = 1.0f - std::exp(-80.0f * t);
         const float dec = std::exp(-3.5f * t);
         const float env = atk * dec;
@@ -476,7 +483,7 @@ float rms_window(const std::vector<float>& x, int center, int radius) {
 float goertzel_mag(const std::vector<float>& x, float freq_hz) {
     const int N = static_cast<int>(x.size());
     if (N <= 0) return 0.0f;
-    const float kf = 0.5f + (static_cast<float>(N) * freq_hz / static_cast<float>(kSampleRate));
+    const float kf = 0.5f + (static_cast<float>(N) * freq_hz / static_cast<float>(g_sample_rate));
     const int k = static_cast<int>(kf);
     const float omega = 2.0f * static_cast<float>(kPi) * static_cast<float>(k) / static_cast<float>(N);
     const float coeff = 2.0f * std::cos(omega);
@@ -498,7 +505,7 @@ float thd_ratio(const std::vector<float>& x, float f0, int harmonics) {
     double harm_sq = 0.0;
     for (int h = 2; h <= harmonics; ++h) {
         const float f = f0 * static_cast<float>(h);
-        if (f >= (kSampleRate * 0.5f)) break;
+        if (f >= (g_sample_rate * 0.5f)) break;
         const float m = goertzel_mag(x, f);
         harm_sq += static_cast<double>(m) * static_cast<double>(m);
     }
@@ -540,17 +547,18 @@ void fft_inplace(std::vector<std::complex<float>>& a) {
 }
 
 float high_freq_ratio_db(const std::vector<float>& x, float split_hz) {
-    const size_t N = next_pow2(std::min<size_t>(x.size(), 65536));
-    if (N < 1024) return -120.0f;
+    const size_t n_win = std::min<size_t>(x.size(), 65536);
+    if (n_win < 2) return -120.0f;
+    const size_t N = std::max<size_t>(1024, next_pow2(n_win));
 
     std::vector<std::complex<float>> a(N, {0.0f, 0.0f});
-    for (size_t i = 0; i < N; ++i) {
-        const float w = 0.5f - 0.5f * std::cos(static_cast<float>(2.0 * kPi * static_cast<double>(i) / static_cast<double>(N - 1)));
+    for (size_t i = 0; i < n_win; ++i) {
+        const float w = 0.5f - 0.5f * std::cos(static_cast<float>(2.0 * kPi * static_cast<double>(i) / static_cast<double>(n_win - 1)));
         a[i] = std::complex<float>(x[i] * w, 0.0f);
     }
     fft_inplace(a);
 
-    const size_t split_bin = std::min(N / 2, static_cast<size_t>(std::floor(split_hz * static_cast<float>(N) / static_cast<float>(kSampleRate))));
+    const size_t split_bin = std::min(N / 2, static_cast<size_t>(std::floor(split_hz * static_cast<float>(N) / static_cast<float>(g_sample_rate))));
     double low = 0.0;
     double high = 0.0;
     for (size_t k = 1; k < N / 2; ++k) {
@@ -578,7 +586,7 @@ std::vector<FreqPoint> frequency_response_from_sweep(const std::vector<float>& i
         const double alpha = (points <= 1) ? 0.0 : static_cast<double>(i) / static_cast<double>(points - 1);
         const float f = f0 * std::pow(f1 / f0, static_cast<float>(alpha));
         const double t = static_cast<double>(sweep_seconds) * (std::log(static_cast<double>(f) / static_cast<double>(f0)) / ratio);
-        const int center = static_cast<int>(std::round(t * static_cast<double>(kSampleRate)));
+        const int center = static_cast<int>(std::round(t * static_cast<double>(g_sample_rate)));
 
         const float rin = rms_window(in, center, radius);
         const float rout = rms_window(out, center, radius);
@@ -689,12 +697,15 @@ float range_penalty(float v, float lo, float hi) {
 }
 
 CalibrationTarget calibration_target(const std::string& preset) {
-    if (preset == "shin_ei_dark") return {-9.0f, -32.0f, -13.0f, -3.0f, 0.30f, -68.0f};
-    if (preset == "voodoo_wide") return {-6.5f, -20.0f, -7.0f, -3.5f, 0.18f, -68.0f};
-    if (preset == "deja_vibe") return {-7.5f, -28.0f, -11.0f, -3.0f, 0.32f, -68.0f};
-    if (preset == "hifi") return {-5.5f, -24.0f, -9.0f, -2.5f, 0.45f, -74.0f};
-    if (preset == "vibrato" || preset == "vintage_vibrato") return {-2.0f, -120.0f, 0.0f, -4.0f, 0.0f, -68.0f};
-    return {-7.0f, -30.0f, -12.0f, -3.0f, 0.30f, -68.0f};
+    const auto spec = pico2vibe_analysis::resolve_analysis_profile(preset);
+    return {
+        spec.deepest_notch_db,
+        spec.side_min_db,
+        spec.side_max_db,
+        spec.mono_fold_min_db,
+        spec.correlation_min,
+        spec.broadband_hf_max_db
+    };
 }
 
 float calibration_score(const CalibrationMetrics& m, const CalibrationTarget& t) {
@@ -769,13 +780,13 @@ void write_mix_sweep_report(const fs::path& path,
     }
 
     const float mixes[] = {0.20f, 0.35f, 0.50f, 0.65f, 0.80f};
-    const auto sweep_in = generate_log_sweep(20.0f, 12000.0f, cfg.sweep_seconds);
+    const auto sweep_in = generate_log_sweep(20.0f, std::min(12000.0f, 0.49f * cfg.sample_rate_hz), cfg.sweep_seconds);
     for (float mix : mixes) {
         UnivibeParams params = base_params;
         params.mix = mix;
         auto sweep_out = sweep_in;
         process(params, sweep_out);
-        const auto fr = frequency_response_from_sweep(sweep_in.left, sweep_out.left, cfg.sweep_seconds, 20.0f, 12000.0f, 120);
+        const auto fr = frequency_response_from_sweep(sweep_in.left, sweep_out.left, cfg.sweep_seconds, 20.0f, std::min(12000.0f, 0.49f * cfg.sample_rate_hz), 120);
         const auto notch = notch_tracking_from_sweep(fr);
         const auto image = stereo_image_metrics(sweep_out);
         float deepest = 0.0f;
@@ -800,6 +811,9 @@ void write_signal_pair(const fs::path& dir,
 CalibrationMetrics run_preset(const std::string& preset_name, const RunConfig& cfg) {
     UnivibeParams params = preset_params(preset_name);
     params.quality_mode = cfg.quality_mode;
+    params.sample_rate_hz = static_cast<float>(cfg.sample_rate_hz);
+    params.reference_variant = cfg.reference_variant;
+    params.nominal_components = cfg.nominal_components;
     params.single_lamp_reference = cfg.single_lamp_reference;
     params.legacy_optical = cfg.legacy_optical;
     params.original_factory_levels = cfg.original_factory_levels;
@@ -847,12 +861,12 @@ CalibrationMetrics run_preset(const std::string& preset_name, const RunConfig& c
         worst_thd_db = std::max(worst_thd_db, thd_db);
     }
 
-    auto sweep_in = generate_log_sweep(20.0f, 12000.0f, cfg.sweep_seconds);
+    auto sweep_in = generate_log_sweep(20.0f, std::min(12000.0f, 0.49f * cfg.sample_rate_hz), cfg.sweep_seconds);
     auto sweep_out = sweep_in;
     process(params, sweep_out);
     write_signal_pair(signal_dir, "log_sweep", sweep_in, sweep_out);
 
-    const auto fr = frequency_response_from_sweep(sweep_in.left, sweep_out.left, cfg.sweep_seconds, 20.0f, 12000.0f, 120);
+    const auto fr = frequency_response_from_sweep(sweep_in.left, sweep_out.left, cfg.sweep_seconds, 20.0f, std::min(12000.0f, 0.49f * cfg.sample_rate_hz), 120);
     write_csv_freq(metric_dir / "frequency_response.csv", fr, "gain_db");
 
     const auto notch = notch_tracking_from_sweep(fr);
@@ -905,6 +919,20 @@ CalibrationMetrics run_preset(const std::string& preset_name, const RunConfig& c
     const CalibrationMetrics calibration = build_calibration_metrics(preset_name, summary);
     write_summary(metric_dir / "summary.csv", summary);
     write_calibration_score(metric_dir / "calibration_score.csv", calibration);
+    {
+        auto multi_summary = summary;
+        multi_summary["guitar_rms"] = rms_window(guitar_out.left, static_cast<int>(guitar_out.left.size() / 2), static_cast<int>(guitar_out.left.size() / 2));
+        bool all_ok = true;
+        for (float v : guitar_out.left) if (!std::isfinite(v)) all_ok = false;
+        multi_summary["all_finite"] = all_ok ? 1.0f : 0.0f;
+        const auto profile_spec = pico2vibe_analysis::resolve_analysis_profile(preset_name);
+        pico2vibe_analysis::write_multidimensional_report(
+            (metric_dir / "multidimensional_report.csv").string(),
+            preset_name,
+            profile_spec.profile_name,
+            multi_summary,
+            cfg.reference_variant ? "reference" : "studio");
+    }
     if (cfg.write_mix_sweep) {
         write_mix_sweep_report(metric_dir / "mix_sweep.csv", params, cfg);
     }
@@ -945,6 +973,22 @@ RunConfig parse_args(int argc, char** argv) {
             auto topology = next();
             if (topology != "reference" && topology != "studio") throw std::runtime_error("Invalid topology");
             cfg.single_lamp_reference = topology == "reference";
+        } else if (arg == "--variant") {
+            auto var = next();
+            if (var != "reference" && var != "studio") throw std::runtime_error("Invalid variant");
+            cfg.reference_variant = (var == "reference");
+            // Reference forces a single lamp in the core. Keep --topology independent.
+        } else if (arg == "--nominal-components") {
+            cfg.nominal_components = true;
+        } else if (arg == "--sample-rate") {
+            const std::string val = next();
+            size_t idx = 0;
+            const double sr = std::stod(val, &idx);
+            if (idx != val.size() || !std::isfinite(sr) || sr < kMinVibeSampleRateHz || sr > kMaxVibeSampleRateHz) {
+                throw std::runtime_error("Sample rate invalido: " + val);
+            }
+            cfg.sample_rate_hz = static_cast<uint32_t>(std::llround(sr));
+            g_sample_rate = cfg.sample_rate_hz;
         } else if (arg == "--optical") {
             auto mode = next();
             if (mode != "legacy" && mode != "reference") throw std::runtime_error("Invalid optical mode");
@@ -995,7 +1039,7 @@ int main(int argc, char** argv) {
         RunConfig cfg = parse_args(argc, argv);
         fs::create_directories(cfg.out_dir);
 
-        std::cout << "Rodando harness offline (sr=" << kSampleRate << ") em: " << cfg.out_dir.string() << "\n";
+        std::cout << "Rodando harness offline (sr=" << cfg.sample_rate_hz << ") em: " << cfg.out_dir.string() << "\n";
         if (cfg.calibration_suite) {
             std::cout << "  suite de calibracao: referencias pre-VST\n";
         }

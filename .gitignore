@@ -20,3 +20,13 @@ __pycache__/
 
 # Generated browser preview
 /web/dist/
+
+# Optional local dry DI recordings for offline listening comparison
+/local_di_audio/
+/desktop_tools/user_audio/*.[wW][aA][vV]
+/desktop_tools/user_audio/*.flac
+/desktop_tools/user_audio/*.aif
+/desktop_tools/user_audio/*.aiff
+/desktop_tools/user_audio/*.mp3
+/desktop_tools/user_audio/*.ogg
+*.zip

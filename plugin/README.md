@@ -29,20 +29,25 @@ remains the fallback for hosts that do not expose tempo, while Tempo Division se
 beats per LFO cycle. Rate remains the active control when sync is disabled.
 
 Transport Phase Lock maintains a continuous sample-accurate host phase trajectory
-across contiguous playback independent of host buffer size, separating creative `Drift`
-as a zero-mean offset and chasing minor host discrepancies smoothly without boundary snaps.
-Resuming playback, backward PPQ wraps/loops, forward seeks, or large phase jumps can
-snap the LFO directly to the host phase, while disabling Phase Lock or providing
-stopped/invalid transport continues free-running phase smoothly.
+across contiguous playback once an offset passes the snap guards and is admitted to
+correction: sample-continuous exponential convergence ($\tau = 20\text{ ms}$, rate-limited to
+$\pm 50\%$ frequency deviation) converges monotonically without overshoot or self-induced resets
+across arbitrary block sizes (`1..8192`), while the snap decision itself (`forwardTol` and
+boundary `phaseErr`) can depend on the preceding block size. `Drift` is separated cleanly as
+a zero-mean offset. Zero-length callbacks do not advance phase or perturb PPQ history, while an
+explicit stopped transport on a zero-length callback unlocks tracking so the next playing
+block reacquires host phase. Resuming playback, backward PPQ wraps/loops, forward seeks, or
+large phase jumps snap the LFO directly to the host phase, while disabling Phase Lock or
+providing stopped/invalid transport continues free-running phase smoothly.
 
-With `BUILD_TESTING=ON`, CTest runs 9 JUCE suites covering the smoke test (BPM/PPQ reads,
+With `BUILD_TESTING=ON`, CTest runs 10 JUCE suites covering the smoke test (BPM/PPQ reads,
 loop/seek wrapping, stopped/missing transport fallbacks, versioned/legacy state restore,
-corrupt-state rejection, mono/stereo layouts) plus dedicated M4 tests for host sync
-invariance across block sizes `1..4096`, transport discontinuities, click-free `32 ms`
-voicing transitions, mono meter parity, `20 ms` exact-dry bypass and `3.0 s` tail
-decay, 24-parameter automation (`SweepMin`/`SweepMax` order independence), concurrent
-state restoration, and zero audio-callback heap allocations (`pluginval` strictness 8
-passes cleanly).
+corrupt-state rejection, mono/stereo layouts) plus dedicated M4/M4.1 tests for host sync
+invariance across block sizes `1..4096`, host phase convergence across `1..8192` and
+tempo ramps, transport discontinuities, click-free `32 ms` voicing transitions, mono meter
+parity, `20 ms` exact-dry bypass and `3.0 s` tail decay, 24-parameter automation
+(`SweepMin`/`SweepMax` order independence), concurrent state restoration, and zero
+audio-callback heap allocations (`pluginval` strictness 8 passes cleanly).
 
 Editing a sound parameter selects the host-visible `Custom` program. Factory
 program changes reset every sound parameter deterministically, and the editor's
@@ -86,5 +91,6 @@ Factory sound values are shared with desktop analysis in `src/dsp/factory_preset
 plugin IDs and program order are stable. Mono instances duplicate channel 0 through the
 existing left-lane optical path with synchronized L/R output metering. Active DSP state
 is owned exclusively by the audio thread via lock-free snapshot publication; see
-[M4 runtime stability report](../docs/m4-runtime-stability.md) for architecture and
-benchmarks.
+[M4 runtime stability report](../docs/m4-runtime-stability.md) and
+[M4.1 host phase convergence report](../docs/m4-1-phase-convergence.md) for architecture,
+verification, and benchmarks.

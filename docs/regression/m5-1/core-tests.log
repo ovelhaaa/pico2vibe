@@ -1,0 +1,66 @@
+$ ctest --test-dir build/m5-1/desktop --output-on-failure
+Test project C:/progs/pico/pico2vibe/build/m5-1/desktop
+      Start  1: silence_invariant_active
+ 1/30 Test  #1: silence_invariant_active ...............   Passed    0.35 sec
+      Start  2: silence_invariant_feedback_off
+ 2/30 Test  #2: silence_invariant_feedback_off .........   Passed    0.35 sec
+      Start  3: silence_invariant_modulation_frozen
+ 3/30 Test  #3: silence_invariant_modulation_frozen ....   Passed    0.30 sec
+      Start  4: phase_notch_test
+ 4/30 Test  #4: phase_notch_test .......................   Passed    0.50 sec
+      Start  5: block_size_invariance_test
+ 5/30 Test  #5: block_size_invariance_test .............   Passed    0.02 sec
+      Start  6: greybox_stage_test
+ 6/30 Test  #6: greybox_stage_test .....................   Passed    0.02 sec
+      Start  7: output_conditioner_test
+ 7/30 Test  #7: output_conditioner_test ................   Passed    0.02 sec
+      Start  8: optical_model_test
+ 8/30 Test  #8: optical_model_test .....................   Passed    1.50 sec
+      Start  9: nonlinear_test
+ 9/30 Test  #9: nonlinear_test .........................   Passed    0.35 sec
+      Start 10: nonlinear_analyzer_self_test
+10/30 Test #10: nonlinear_analyzer_self_test ...........   Passed    0.02 sec
+      Start 11: low_latency_state_test
+11/30 Test #11: low_latency_state_test .................   Passed   14.51 sec
+      Start 12: low_latency_extreme_test
+12/30 Test #12: low_latency_extreme_test ...............   Passed    9.12 sec
+      Start 13: quality_silence_history_test
+13/30 Test #13: quality_silence_history_test ...........   Passed    0.22 sec
+      Start 14: quality_transition_test
+14/30 Test #14: quality_transition_test ................   Passed   39.24 sec
+      Start 15: coherent_param_sync_test
+15/30 Test #15: coherent_param_sync_test ...............   Passed    0.15 sec
+      Start 16: greybox_analog_reference_test
+16/30 Test #16: greybox_analog_reference_test ..........   Passed    0.04 sec
+      Start 17: notch_branch_tracking_test
+17/30 Test #17: notch_branch_tracking_test .............   Passed    0.11 sec
+      Start 18: factory_analysis_profile_test
+18/30 Test #18: factory_analysis_profile_test ..........   Passed    0.02 sec
+      Start 19: reference_processing_test
+19/30 Test #19: reference_processing_test ..............   Passed    0.04 sec
+      Start 20: studio_compatibility_test
+20/30 Test #20: studio_compatibility_test ..............   Passed    0.03 sec
+      Start 21: optical_calibration_bounds_test
+21/30 Test #21: optical_calibration_bounds_test ........   Passed    0.03 sec
+      Start 22: audio_analysis_sample_rate_test
+22/30 Test #22: audio_analysis_sample_rate_test ........   Passed    4.85 sec
+      Start 23: audio_analysis_bounds_test
+23/30 Test #23: audio_analysis_bounds_test .............   Passed    0.07 sec
+      Start 24: calibration_manifest_test
+24/30 Test #24: calibration_manifest_test ..............   Passed    0.14 sec
+      Start 25: notch_cycle_coverage_test
+25/30 Test #25: notch_cycle_coverage_test ..............   Passed    5.56 sec
+      Start 26: notch_tracking_confidence_test
+26/30 Test #26: notch_tracking_confidence_test .........   Passed    0.11 sec
+      Start 27: frozen_modulation_analysis_test
+27/30 Test #27: frozen_modulation_analysis_test ........   Passed    1.84 sec
+      Start 28: spectral_measurement_validation_test
+28/30 Test #28: spectral_measurement_validation_test ...   Passed    1.08 sec
+      Start 29: listening_pack_level_match_test
+29/30 Test #29: listening_pack_level_match_test ........   Passed    0.10 sec
+      Start 30: listening_pack_manifest_test
+30/30 Test #30: listening_pack_manifest_test ...........   Passed    3.63 sec
+
+100% tests passed, 0 tests failed out of 30
+
+Total Test time (real) =  84.33 sec

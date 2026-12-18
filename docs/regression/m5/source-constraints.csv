@@ -1,0 +1,14 @@
+source_id,citation,verification_status,parameter_or_element,value,units,notes
+DAFX19_CELL1,Darabundit et al. DAFx-19 Table 1 p.4,repository_transcribed_from_dafx19,cell1_mean_min_max_ohms,"405000; 12700; 2790000",ohms,Transcribed in kDafxCells[0] and docs/m2-1-optical-calibration.md; direct PDF download timed out locally
+DAFX19_CELL2,Darabundit et al. DAFx-19 Table 1 p.4,repository_transcribed_from_dafx19,cell2_mean_min_max_ohms,"233000; 6860; 2590000",ohms,Transcribed in kDafxCells[1]
+DAFX19_CELL3,Darabundit et al. DAFx-19 Table 1 p.4,repository_transcribed_from_dafx19,cell3_mean_min_max_ohms,"290000; 7690; 3320000",ohms,Transcribed in kDafxCells[2]
+DAFX19_CELL4,Darabundit et al. DAFx-19 Table 1 p.4,repository_transcribed_from_dafx19,cell4_mean_min_max_ohms,"240000; 6220; 4160000",ohms,Transcribed in kDafxCells[3]; last PDF table row reported mislabelled '2' for cell 4
+DAFX19_CAPS,Darabundit et al. DAFx-19 / Shin-ei schematic,corroborated_via_web_search_and_repo,phase_capacitors_f,"15e-9; 220e-9; 470e-12; 4.7e-9",F,Asymmetric stage capacitors confirmed in web literature and vibe_core.hpp
+DAFX19_GAINS_E,Darabundit et al. DAFx-19 Table 1,repository_transcribed_from_dafx19,emitter_gains,"1.01; 0.98; 0.97; 0.95",linear,Non-inverting emitter leg gains in vibe_core.hpp
+DAFX19_GAINS_C,Darabundit et al. DAFx-19 Table 1,repository_transcribed_from_dafx19,collector_gains,"1.11; 1.09; 1.10; 1.09",linear,Inverting collector leg gains in vibe_core.hpp
+DAFX19_R_SERIES,Darabundit et al. DAFx-19 / Shin-ei schematic,corroborated_via_web_search_and_repo,series_emitter_resistor_ohms,4700,ohms,Fixed resistor in series with photocell in RC bridge
+DAFX19_CDC,Darabundit et al. DAFx-19 / Shin-ei schematic,corroborated_via_web_search_and_repo,dc_blocking_capacitor_f,1.0e-6,F,Interstage/leg coupling capacitor C2
+DAFX19_GRID,Darabundit et al. DAFx-19 Sec. 4,corroborated_via_web_search_and_repo,hardware_measurement_grid,"14 speeds x 11 intensities; 64 phase samples/cycle",dimensionless,Exact speed Hz and intensity voltage mapping not available without raw table/dataset
+KEEN_NO_GLOBAL_FB,R.G. Keen GeoFex Univibe analysis,corroborated_via_web_search,global_feedback_path,absent_in_stock_circuit,topology,Original Shin-ei Uni-Vibe has local preamp feedback but no global 4-stage feedback loop
+KEEN_CHORUS_VIB,R.G. Keen GeoFex Univibe analysis,corroborated_via_web_search,chorus_vs_vibrato_mix,Chorus=dry+wet; Vibrato=wet_only,topology,Output mixer sums wet and dry in Chorus and omits dry in Vibrato
+KEEN_SINGLE_LAMP,Shin-ei schematic / DAFx-19,corroborated_via_web_search,optical_lamp_count,1,count,Single incandescent lamp illuminating 4 CdS photocells in reflective hood
