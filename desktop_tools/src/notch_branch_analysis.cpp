@@ -364,8 +364,8 @@ int main(int argc, char** argv) {
 
         // 1. Domain A vs Domain B comparison on Studio vs Reference (Classic window)
         for (MeasurementDomain dom : {MeasurementDomain::TargetNetwork, MeasurementDomain::EffectiveNetwork}) {
-            cases.push_back({"studio_classic_1hz", "studio", "cand_a_m41", dom, 1.0f, 0.76f, 0.56f, 0.96f, 0.50f, 44100.0f, VibeQualityMode::High, VibeVoicing::ClassicChorus, true, false, cal_a});
-            cases.push_back({"studio_classic_std_1hz", "studio", "cand_a_m41", dom, 1.0f, 0.76f, 0.56f, 0.96f, 0.50f, 44100.0f, VibeQualityMode::Standard, VibeVoicing::ClassicChorus, true, false, cal_a});
+            cases.push_back({"studio_classic_1hz", "studio", "cand_a_m41", dom, 1.0f, 0.76f, 0.56f, 0.96f, 0.50f, 44100.0f, VibeQualityMode::High, VibeVoicing::ClassicChorus, true, true, cal_a});
+            cases.push_back({"studio_classic_std_1hz", "studio", "cand_a_m41", dom, 1.0f, 0.76f, 0.56f, 0.96f, 0.50f, 44100.0f, VibeQualityMode::Standard, VibeVoicing::ClassicChorus, true, true, cal_a});
             cases.push_back({"ref_classic_win_1hz", "reference", "cand_a_m41", dom, 1.0f, 0.76f, 0.56f, 0.96f, 0.50f, 44100.0f, VibeQualityMode::High, VibeVoicing::ClassicChorus, true, true, cal_a});
         }
 

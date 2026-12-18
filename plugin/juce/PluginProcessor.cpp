@@ -956,6 +956,43 @@ uint64_t Pico2VibeAudioProcessor::getHostPhaseSnapCountForTesting() const noexce
     return hostPhaseSnapCount.load(std::memory_order_relaxed);
 }
 
+const char* Pico2VibeAudioProcessor::getProductionCalibrationId() noexcept {
+    return pico2vibe::kProductionOpticalCalibrationId;
+}
+
+const char* Pico2VibeAudioProcessor::getProductionDspFreezeId() noexcept {
+    return pico2vibe::kProductionDspFreezeId;
+}
+
+uint64_t Pico2VibeAudioProcessor::getOpticalCalibrationFingerprintForTesting(int slot, int lane) const noexcept {
+    if (dsp == nullptr) return 0u;
+    const size_t s = static_cast<size_t>(juce::jlimit(0, 1, slot));
+    const auto& cal = (lane == 0)
+        ? dsp->vibes[s].optical_calibration()
+        : dsp->vibes[s].studio_optical_calibration();
+    return pico2vibe::optical_calibration_fingerprint_u64(cal);
+}
+
+bool Pico2VibeAudioProcessor::isProductionOpticalCalibrationActiveForTesting() const noexcept {
+    if (dsp == nullptr) return false;
+    for (size_t s = 0; s < 2; ++s) {
+        const auto& v = dsp->vibes[s];
+        if (v.get_processing_variant() != ProcessingVariant::Studio) return false;
+        if (v.get_optical_topology() != OpticalTopology::StudioStereo) return false;
+        if (v.get_optical_mode() != OpticalMode::ReferenceOptical) return false;
+        if (v.is_nominal_components()) return false;
+        if (pico2vibe::optical_calibration_fingerprint_u64(v.optical_calibration())
+            != pico2vibe::kProductionOpticalFingerprintVariedU64) {
+            return false;
+        }
+        if (pico2vibe::optical_calibration_fingerprint_u64(v.studio_optical_calibration())
+            != pico2vibe::kProductionOpticalFingerprintVariedU64) {
+            return false;
+        }
+    }
+    return true;
+}
+
 void Pico2VibeAudioProcessor::selectComparisonSlot(int slot) {
     const int selectedSlot = juce::jlimit(0, 1, slot);
     bool switched = false;

@@ -63,6 +63,10 @@ public:
     double getActiveHostBasePhaseForTesting() const noexcept;
     double getLastPhaseErrorForTesting() const noexcept;
     uint64_t getHostPhaseSnapCountForTesting() const noexcept;
+    static const char* getProductionCalibrationId() noexcept;
+    static const char* getProductionDspFreezeId() noexcept;
+    uint64_t getOpticalCalibrationFingerprintForTesting(int slot = 0, int lane = 0) const noexcept;
+    bool isProductionOpticalCalibrationActiveForTesting() const noexcept;
 
 private:
     struct DspState;

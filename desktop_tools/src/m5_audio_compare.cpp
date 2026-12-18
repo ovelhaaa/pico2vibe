@@ -349,10 +349,10 @@ std::vector<ConditionSpec> build_musical_conditions(const ControlGroupSpec& grp,
 
     return {
         {"A_dry", "musical", true, "dry", "dry", {}},
-        {"B_studio_m41", "musical", false, rec_a.candidate_id, fp_a_var, build_studio_params(grp, nullptr)},
+        {"B_studio_m41", "musical", false, rec_a.candidate_id, fp_a_var, build_studio_params(grp, &rec_a.cal)},
         {"C_ref_m41", "musical", false, rec_a.candidate_id, fp_a_nom, make_ref(rec_a.cal)},
         {"D_ref_cand_b", "musical", false, cand_b_rec.candidate_id, fp_b_nom, make_ref(cand_b_rec.cal)},
-        {"E_studio_cand_b", "musical", false, cand_b_rec.candidate_id, fp_b_var, build_studio_params(grp, cand_b_rec.candidate_id == rec_a.candidate_id ? nullptr : &cand_b_rec.cal)},
+        {"E_studio_cand_b", "musical", false, cand_b_rec.candidate_id, fp_b_var, build_studio_params(grp, &cand_b_rec.cal)},
         {"F_studio_b_region", "musical", false, rec_reg.candidate_id, fp_reg_var, build_studio_params(grp, &rec_reg.cal)},
         {"G_studio_b_refit", "musical", false, rec_refit.candidate_id, fp_refit_var, build_studio_params(grp, &rec_refit.cal)},
     };
@@ -571,9 +571,12 @@ void run_frozen_analysis(const fs::path& frozen_csv) {
 
     // Also record an explicit moving impulse row (Domain C) so frozen vs moving difference is documented
     for (bool is_ref : {true, false}) {
+        const auto cal_a = pico2vibe_cal::get_optical_calibration("cand_a_m41", is_ref);
         UnivibeParams p = is_ref
             ? pico2vibe_ref::make_reference_base(true, 1.0f, 0.85f, 0.58f, 0.98f, 1.0f, true)
-            : build_studio_params(resolve_group("classic_pulse"), nullptr);
+            : build_studio_params(resolve_group("classic_pulse"), &cal_a);
+        p.has_optical_calibration = true;
+        p.optical_calibration = cal_a;
         p.sample_rate_hz = kSr;
         StereoBuffer imp = gen_impulse(1.0, static_cast<uint32_t>(kSr));
         DesktopUnivibeProcessor proc(p);

@@ -1,0 +1,37 @@
+{
+  "product": "LumniVibe",
+  "target_release": "Beta 1",
+  "dsp_revision": "M5.2",
+  "freeze_identifier": "LUMNIVIBE_BETA1_BREFIT_V1",
+  "dsp_status": "FROZEN",
+  "processing_variant": "Studio",
+  "optical_topology": "StudioStereo",
+  "optical_mode": "ReferenceOptical",
+  "calibration_id": "cand_b_refit",
+  "calibration_name": "B_REFIT",
+  "model_version": "optical_model_v2_dafx19_lut65",
+  "fingerprint_varied": "a13b23431654e7ab",
+  "fingerprint_nominal": "67f5eeeec4416ab8",
+  "default_seed": 1,
+  "source_milestone": "M5.1",
+  "source_commit": "78d7594",
+  "parameters": {
+    "lampAttack": 0.0287999995,
+    "lampRelease": 0.0868000016,
+    "lampGamma": 1.5,
+    "lampBias": 0.421414614,
+    "intensityBias": 0.0539323241,
+    "lampDrive": 0.971333206,
+    "ldrAttack": 0.00300000003,
+    "ldrRelease": 0.0120000001,
+    "ldrCurve": 1.20000005,
+    "regionPower": 2.54288101,
+    "tolerance": 0.0120000001
+  },
+  "cells": [
+    {"cell": 1, "mean_ohms": 405000, "min_ohms": 12700, "max_ohms": 2790000, "sensitivity": 1, "responseScale": 1},
+    {"cell": 2, "mean_ohms": 233000, "min_ohms": 6860, "max_ohms": 2590000, "sensitivity": 1, "responseScale": 1},
+    {"cell": 3, "mean_ohms": 290000, "min_ohms": 7690, "max_ohms": 3320000, "sensitivity": 1, "responseScale": 1},
+    {"cell": 4, "mean_ohms": 240000, "min_ohms": 6220, "max_ohms": 4160000, "sensitivity": 1, "responseScale": 1}
+  ]
+}

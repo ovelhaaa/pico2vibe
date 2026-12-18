@@ -18,7 +18,12 @@ juce_generate_juce_header(Pico2VibePlugin)
 target_sources(Pico2VibePlugin
   PRIVATE
     PluginEditor.cpp
-    PluginProcessor.cpp)
+    PluginProcessor.cpp
+    ui/LumniVibeLookAndFeel.cpp
+    ui/OpticalChamberComponent.cpp
+    ui/RackPanelComponent.cpp
+    ui/RotaryControlComponent.cpp
+    ui/StereoMeterComponent.cpp)
 
 target_include_directories(Pico2VibePlugin
   PRIVATE
@@ -81,5 +86,7 @@ if(BUILD_TESTING)
   add_m4_juce_test(automation_stress_test tests/AutomationStressTest.cpp ON)
   add_m4_juce_test(state_restore_stress_test tests/StateRestoreStressTest.cpp ON)
   add_m4_juce_test(realtime_allocation_test tests/RealtimeAllocationTest.cpp ON)
+  add_m4_juce_test(production_calibration_test tests/ProductionCalibrationTest.cpp ON)
+  target_include_directories(production_calibration_test PRIVATE ${CMAKE_SOURCE_DIR}/src)
   add_m4_juce_test(m4_benchmark tests/M4Benchmark.cpp OFF)
 endif()

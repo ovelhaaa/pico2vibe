@@ -1,5 +1,6 @@
 #include "dsp/vibe_core.hpp"
 #include "dsp/factory_presets.hpp"
+#include "dsp/production_optical_calibration.hpp"
 
 #include <array>
 #include <atomic>
@@ -46,10 +47,36 @@ int main() {
         std::array<float, PERIOD> in_l{}, in_r{}, out_l{}, out_r{};
         Vibe vibe(out_l.data(), out_r.data());
 
-        // 1. Default variant MUST be Studio and LegacyOptical remains selectable
+        // 1. Default variant MUST be Studio with B_REFIT production calibration,
+        //    and LegacyOptical / historical calibrations remain selectable.
         require(vibe.get_processing_variant() == ProcessingVariant::Studio, "Default variant is not Studio");
+        require(vibe.get_optical_topology() == OpticalTopology::StudioStereo, "Default topology is not StudioStereo");
+        require(vibe.get_optical_mode() == OpticalMode::ReferenceOptical, "Default optical mode is not ReferenceOptical");
+        require(!vibe.is_nominal_components(), "Default nominal_components must be false");
+        require(pico2vibe::optical_calibration_fingerprint_u64(vibe.optical_calibration()) ==
+                    pico2vibe::kProductionOpticalFingerprintVariedU64,
+                "Default reference_lamp calibration is not B_REFIT");
+        require(pico2vibe::optical_calibration_fingerprint_u64(vibe.studio_optical_calibration()) ==
+                    pico2vibe::kProductionOpticalFingerprintVariedU64,
+                "Default studio_lamp calibration is not B_REFIT");
         vibe.prepare(44100.0f);
         vibe.set_quality_mode(VibeQualityMode::High);
+        require(pico2vibe::optical_calibration_fingerprint_u64(vibe.optical_calibration()) ==
+                    pico2vibe::kProductionOpticalFingerprintVariedU64,
+                "B_REFIT calibration lost after prepare()");
+
+        OpticalCalibration m41_cal;
+        m41_cal.lampAttack = 0.02880f;
+        m41_cal.lampRelease = 0.08680f;
+        vibe.set_optical_calibration(m41_cal);
+        require(pico2vibe::optical_calibration_fingerprint_u64(vibe.optical_calibration()) !=
+                    pico2vibe::kProductionOpticalFingerprintVariedU64,
+                "Explicit historical calibration override did not apply");
+        vibe.clear_optical_calibration();
+        require(pico2vibe::optical_calibration_fingerprint_u64(vibe.optical_calibration()) ==
+                    pico2vibe::kProductionOpticalFingerprintVariedU64,
+                "clear_optical_calibration() did not restore B_REFIT");
+
         vibe.set_optical_mode(OpticalMode::LegacyOptical);
         for (int i = 0; i < 64; ++i) {
             for (int k = 0; k < PERIOD; ++k) in_l[k] = in_r[k] = 0.2f * std::sin(0.04f * k);

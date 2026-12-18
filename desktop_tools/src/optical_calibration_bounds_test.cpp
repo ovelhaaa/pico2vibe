@@ -1,4 +1,5 @@
 #include "dsp/optical_model.hpp"
+#include "dsp/production_optical_calibration.hpp"
 #include "dsp/vibe_core.hpp"
 #include "optical_calibrations.hpp"
 
@@ -70,6 +71,31 @@ int main() {
                 "Disabling nominal mode lost requested custom calibration tolerance");
         require(v1.optical_frame(0).resistance[0] != v2.optical_frame(0).resistance[0],
                 "Disabling nominal mode did not restore per-seed tolerance dispersion");
+
+        // 5. Production B_REFIT calibration fingerprints & sample-rate monotonicity
+        const auto prod_var = pico2vibe::make_production_optical_calibration();
+        const auto prod_nom = OpticalModel::make_nominal(prod_var);
+        require(pico2vibe::optical_calibration_fingerprint_u64(prod_var) ==
+                    pico2vibe::kProductionOpticalFingerprintVariedU64,
+                "Production B_REFIT varied fingerprint mismatch");
+        require(pico2vibe::optical_calibration_fingerprint_u64(prod_nom) ==
+                    pico2vibe::kProductionOpticalFingerprintNominalU64,
+                "Production B_REFIT nominal fingerprint mismatch");
+        for (float sr : {44100.0f, 48000.0f, 88200.0f, 96000.0f, 176400.0f, 192000.0f}) {
+            OpticalModel ref;
+            ref.prepare(sr);
+            ref.configure(prod_var, pico2vibe::kProductionOpticalDefaultSeed);
+            for (int c = 0; c < 4; ++c) {
+                float prev = ref.resistance_for_brightness(0.0f, c);
+                for (int j = 1; j <= 100; ++j) {
+                    const float b = 0.01f * j;
+                    const float r = ref.resistance_for_brightness(b, c);
+                    require(std::isfinite(r) && r >= ref.cell_min(c) && r <= ref.cell_max(c), "B_REFIT out of bounds");
+                    require(r <= prev + 1e-3f, "B_REFIT non-monotonic resistance curve");
+                    prev = r;
+                }
+            }
+        }
 
         std::cout << "optical_calibration_bounds_test passed\n";
         return EXIT_SUCCESS;

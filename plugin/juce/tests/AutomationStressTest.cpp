@@ -138,7 +138,9 @@ int main(int argc, char** argv) {
                     proc.processBlock(warm, midi);
                 } else {
                     setParameter(proc, "sweep_min", 0.20f);
+                    proc.processBlock(warm, midi);
                     setParameter(proc, "sweep_max", 0.45f);
+                    proc.processBlock(warm, midi);
                 }
 
                 // Wait for smoothing to settle (1s)
