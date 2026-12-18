@@ -19,6 +19,17 @@ namespace fs = std::filesystem;
 
 namespace {
 
+std::ofstream open_grid_csv(const fs::path& path) {
+    std::ofstream stream(path);
+    if (!stream) throw std::runtime_error("Cannot open CSV: " + path.string());
+    return stream;
+}
+
+void finish_grid_csv(std::ofstream& stream, const fs::path& path) {
+    stream.close();  // flush pending data and check both write and close errors
+    if (!stream) throw std::runtime_error("Cannot write CSV: " + path.string());
+}
+
 constexpr double kPiD = 3.14159265358979323846;
 
 constexpr float kExtendedSpeeds[14] = {
@@ -632,7 +643,8 @@ int main(int argc, char** argv) {
                                        std::begin(kM21Depths), std::end(kM21Depths),
                                        cfg.sweep_min, cfg.sweep_max, cfg.sample_rate, false, cfg.seed,
                                        cfg.cds_power_law, false, &rows, cfg.lag);
-            std::ofstream out(cfg.out_dir / "m21_repro.csv");
+            const auto out_path = cfg.out_dir / "m21_repro.csv";
+            auto out = open_grid_csv(out_path);
             out << "cell,arith_mean,geom_mean,harm_mean,min,max,paper_mean,rel_err\n";
             for (int c = 0; c < 4; ++c) {
                 const double pm = kDafxCells[c].measuredMeanResistance;
@@ -640,6 +652,7 @@ int main(int argc, char** argv) {
                     << agg.harm_mean[c] << ',' << agg.min[c] << ',' << agg.max[c] << ','
                     << pm << ',' << (agg.arith_mean[c] / pm - 1.0) << '\n';
             }
+            finish_grid_csv(out, out_path);
             return 0;
         }
 
@@ -680,7 +693,8 @@ int main(int argc, char** argv) {
             const auto agg_nz = aggregate_rows(true, false);
             const auto agg_tw = aggregate_rows(true, true);
 
-            std::ofstream grid_csv(cfg.out_dir / "extended_grid.csv");
+            const auto grid_csv_path = cfg.out_dir / "extended_grid.csv";
+            auto grid_csv = open_grid_csv(grid_csv_path);
             grid_csv << std::setprecision(8);
             grid_csv << "speed_hz,intensity,cell,r_min,r_max,r_arith_mean,r_geom_mean,r_harm_mean,r_p10,r_p25,r_p50,r_p75,r_p90,excursion_ratio,r_lag_cycles,b_min,b_max,b_mean,b_mod_depth,t_min,t_max,t_mean,lamp_lag_cycles,lamp_rise_10_90_s,lamp_fall_90_10_s,lamp_rise_fall_asym\n";
             for (const auto& r : rows) {
@@ -697,8 +711,10 @@ int main(int argc, char** argv) {
                              << r.lamp_rise_s << ',' << r.lamp_fall_s << ',' << r.lamp_asym << '\n';
                 }
             }
+            finish_grid_csv(grid_csv, grid_csv_path);
 
-            std::ofstream w_csv(cfg.out_dir / "weighting_summary.csv");
+            const auto w_csv_path = cfg.out_dir / "weighting_summary.csv";
+            auto w_csv = open_grid_csv(w_csv_path);
             w_csv << std::setprecision(8);
             w_csv << "weighting,cell,min_ohms,max_ohms,arith_mean_ohms,geom_mean_ohms,harm_mean_ohms,paper_mean_ohms,arith_rel_err,geom_rel_err\n";
             auto dump_w = [&](const char* name, const AggregateStats& a) {
@@ -712,9 +728,11 @@ int main(int argc, char** argv) {
             dump_w("equal_14x11_all", agg_all);
             dump_w("equal_14x10_nonzero_depth", agg_nz);
             dump_w("time_weighted_14x10", agg_tw);
+            finish_grid_csv(w_csv, w_csv_path);
 
             if (cfg.export_trajectories) {
-                std::ofstream t_csv(cfg.out_dir / "selected_trajectories.csv");
+                const auto t_csv_path = cfg.out_dir / "selected_trajectories.csv";
+                auto t_csv = open_grid_csv(t_csv_path);
                 t_csv << std::setprecision(8);
                 t_csv << "label,speed_hz,intensity,time_s,phase,drive,temp,brightness,r1,r2,r3,r4\n";
                 for (float sp : {0.2f, 1.0f, 7.0f}) {
@@ -723,6 +741,7 @@ int main(int argc, char** argv) {
                                        cfg.nominal, cfg.seed, cfg.cds_power_law, &t_csv, "traj", cfg.lag);
                     }
                 }
+                finish_grid_csv(t_csv, t_csv_path);
             }
             return 0;
         }

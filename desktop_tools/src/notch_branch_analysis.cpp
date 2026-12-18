@@ -131,7 +131,11 @@ std::complex<double> eval_domain_transfer(const Vibe& v,
         const auto stage = 0.5 * (1.0 + z1) * 0.72 / (1.0 - 0.28 * z1);
         wrappers = stage * stage;
     }
-    return dry_gain + wet_gain * wrappers * linear_stage_gain * h_hp * h_gb * h_tilt * h_aa;
+    // run_case fixes stereo width at zero. The wide-voice term vanishes,
+    // but studio_process_wet still scales the common signal before mixing.
+    const double wet_mid_anchor = 1.0 + pc.depth * 0.045 * chorus_stereo_focus *
+                                       (0.55 + 0.45 * mix_center);
+    return dry_gain + wet_gain * wet_mid_anchor * wrappers * linear_stage_gain * h_hp * h_gb * h_tilt * h_aa;
 }
 
 void run_case(const ProbeCase& pc,

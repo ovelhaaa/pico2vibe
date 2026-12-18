@@ -569,7 +569,9 @@
       const generation = state.generation;
       const key = await readJsonFile("answer_key.json");
       if (generation !== state.generation) return;
-      if (!key?.signals || key.listening_pack_id !== getActiveManifest().listening_pack_id) {
+      const packId = getActiveManifest()?.listening_pack_id;
+      if (!key?.signals || typeof packId !== "string" || !packId.trim() ||
+          key.listening_pack_id !== packId) {
         setStatus("Answer key does not match this listening pack.");
         return;
       }

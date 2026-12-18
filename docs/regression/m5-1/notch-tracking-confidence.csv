@@ -5,10 +5,10 @@ studio_classic_std_1hz,domain_a_target_network,cand_a_m41,1,44100,1,192,192,0,19
 studio_classic_std_1hz,domain_a_target_network,cand_a_m41,1,44100,2,142,192,39,180,0,0,0,0.9015021,1,0.7395833,10.83166,29.57309,-20.03779
 ref_classic_win_1hz,domain_a_target_network,cand_a_m41,1,44100,1,192,192,0,191,0,0,0,1,1,1,100.7882,1287.239,-16.90935
 ref_classic_win_1hz,domain_a_target_network,cand_a_m41,1,44100,2,142,192,39,180,0,0,0,0.9015034,1,0.7395833,10.83087,29.57311,-20.03788
-studio_classic_1hz,domain_b_effective_network,cand_a_m41,1,44100,1,192,192,0,191,0,0,0,0.3625172,1,1,14.59866,41.39836,-6.628754
-studio_classic_1hz,domain_b_effective_network,cand_a_m41,1,44100,2,192,192,0,191,0,0,0,0.8220058,1,1,113.4752,1214.992,-11.83061
-studio_classic_std_1hz,domain_b_effective_network,cand_a_m41,1,44100,1,192,192,0,191,0,0,0,0.3624599,1,1,14.59697,41.37767,-6.62803
-studio_classic_std_1hz,domain_b_effective_network,cand_a_m41,1,44100,2,192,192,0,191,0,0,0,0.8263469,1,1,113.3029,1188.641,-11.80427
+studio_classic_1hz,domain_b_effective_network,cand_a_m41,1,44100,1,192,192,0,191,0,0,0,0.3720584,1,1,14.57857,41.17964,-6.690688
+studio_classic_1hz,domain_b_effective_network,cand_a_m41,1,44100,2,192,192,0,191,0,0,0,0.910174,1,1,111.8438,1021.958,-11.98648
+studio_classic_std_1hz,domain_b_effective_network,cand_a_m41,1,44100,1,192,192,0,191,0,0,0,0.3721875,1,1,14.59227,41.3538,-6.695971
+studio_classic_std_1hz,domain_b_effective_network,cand_a_m41,1,44100,2,192,192,0,191,0,0,0,0.8639752,1,1,113.2639,1188.582,-12.06296
 ref_classic_win_1hz,domain_b_effective_network,cand_a_m41,1,44100,1,192,192,0,191,0,0,0,0.8997611,1,1,14.33633,40.07611,-14.5191
 ref_classic_win_1hz,domain_b_effective_network,cand_a_m41,1,44100,2,192,192,0,191,0,0,0,1,1,1,111.8114,1303.107,-17.07001
 ref_m41_sp_0.200000,domain_a_target_network,cand_a_m41,0.2,44100,1,192,192,0,191,0,0,0,1,1,1,97.23238,2813.863,-16.91575

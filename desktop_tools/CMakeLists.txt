@@ -251,4 +251,18 @@ if(Python3_FOUND)
         COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_LIST_DIR}/scripts/test_listening_pack.py" --exe $<TARGET_FILE:m5_audio_compare>
         WORKING_DIRECTORY "${CMAKE_CURRENT_LIST_DIR}/.."
     )
+
+    set(analysis_checks "${CMAKE_CURRENT_LIST_DIR}/scripts/test_analysis_regressions.py")
+    add_test(NAME analysis_topology_test
+        COMMAND ${Python3_EXECUTABLE} "${analysis_checks}" topology $<TARGET_FILE:dsp_validate>)
+    add_test(NAME optical_grid_write_test
+        COMMAND ${Python3_EXECUTABLE} "${analysis_checks}" grid $<TARGET_FILE:optical_id_tool>)
+    add_test(NAME notch_effective_transfer_test
+        COMMAND ${Python3_EXECUTABLE} "${analysis_checks}" notches $<TARGET_FILE:notch_branch_analysis>)
+endif()
+
+find_program(NODE_EXECUTABLE NAMES node nodejs)
+if(NODE_EXECUTABLE)
+    add_test(NAME listening_key_test
+        COMMAND "${NODE_EXECUTABLE}" "${CMAKE_CURRENT_LIST_DIR}/scripts/test_listening_key.cjs")
 endif()

@@ -977,7 +977,7 @@ RunConfig parse_args(int argc, char** argv) {
             auto var = next();
             if (var != "reference" && var != "studio") throw std::runtime_error("Invalid variant");
             cfg.reference_variant = (var == "reference");
-            if (cfg.reference_variant) cfg.single_lamp_reference = true;
+            // Reference forces a single lamp in the core. Keep --topology independent.
         } else if (arg == "--nominal-components") {
             cfg.nominal_components = true;
         } else if (arg == "--sample-rate") {
