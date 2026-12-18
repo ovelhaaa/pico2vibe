@@ -1,0 +1,20 @@
+Product: LumniVibe Beta 1
+DSP Revision: M5.2
+Production Optical Calibration: B_REFIT (cand_b_refit)
+Freeze Identifier: LUMNIVIBE_BETA1_BREFIT_V1
+Model Version: optical_model_v2_dafx19_lut65
+Processing Variant: Studio (StudioStereo, ReferenceOptical)
+Default Seed: 1
+Fingerprint (varied, tol=0.012): a13b23431654e7ab
+Fingerprint (nominal, tol=0.0):  67f5eeeec4416ab8
+lampAttack=0.0287999995
+lampRelease=0.0868000016
+lampGamma=1.5
+lampBias=0.421414614
+intensityBias=0.0539323241
+lampDrive=0.971333206
+ldrAttack=0.00300000003
+ldrRelease=0.0120000001
+ldrCurve=1.20000005
+regionPower=2.54288101
+tolerance=0.0120000001

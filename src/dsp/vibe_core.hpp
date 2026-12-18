@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdint>
 #include "optical_model.hpp"
+#include "production_optical_calibration.hpp"
 #include "nonlinear_transfer.hpp"
 #if defined(VIBE_DESKTOP_ANALYSIS)
 #include "nonlinear_aa.hpp"
@@ -1414,6 +1415,7 @@ public:
         reset_audio_state(false);
     }
     const OpticalCalibration &optical_calibration() const { return reference_lamp.calibration(); }
+    const OpticalCalibration &studio_optical_calibration() const { return studio_lamp.calibration(); }
 
     void set_optical_topology(OpticalTopology topology) { optical_topology = topology; reset_audio_state(true); }
     OpticalTopology get_optical_topology() const { return optical_topology; }
@@ -2243,16 +2245,11 @@ inline void Vibe::init_vibes() {
 #endif
     }
     for (int lane = 0; lane < 2; ++lane) {
-        OpticalCalibration c = custom_optical_calibration ? reference_lamp.calibration() : OpticalCalibration{};
+        OpticalCalibration c = custom_optical_calibration
+            ? reference_lamp.calibration()
+            : pico2vibe::make_production_optical_calibration();
         if (custom_optical_calibration) {
             c.tolerance = custom_optical_tolerance;
-        } else {
-            c.lampAttack = params.tuning.lamp_attack_sec * 2.4f;
-            c.lampRelease = params.tuning.lamp_release_sec * 1.75f;
-            c.ldrCurve = 1.2f * clampf(params.tuning.ldr_curve / 7.6009f, 0.5f, 2.0f);
-            // Absolute cells carry their own statistics; do not apply Legacy's
-            // relative mean scaling a second time. Both lanes use one cell identity.
-            c.tolerance = 0.012f;
         }
         if (nominal_components) {
             c.tolerance = 0.0f;
@@ -2282,8 +2279,10 @@ inline void Vibe::set_filter_coefs(fparams &target, float n0, float n1, float d1
 inline void Vibe::reset_audio_state(bool reset_lfo) {
     optical_user = params.user;
     for (int lane = 0; lane < 2; ++lane) {
-        (lane == 0 ? reference_lamp : studio_lamp).reset();
-        optical_frames[lane] = (lane == 0 ? reference_lamp : studio_lamp).frame();
+        OpticalModel &lamp = (lane == 0) ? reference_lamp : studio_lamp;
+        lamp.set_lag(optical_user.lamp_lag);
+        lamp.reset();
+        optical_frames[lane] = lamp.frame();
     }
     lamp_state_l = 0.0f;
     lamp_state_r = 0.0f;

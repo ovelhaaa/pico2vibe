@@ -1,6 +1,7 @@
 #pragma once
 
 #include "dsp/optical_model.hpp"
+#include "dsp/production_optical_calibration.hpp"
 
 #include <array>
 #include <cmath>
@@ -16,7 +17,7 @@
 
 namespace pico2vibe_cal {
 
-inline constexpr const char* kOpticalModelVersion = "optical_model_v2_dafx19_lut65";
+inline constexpr const char* kOpticalModelVersion = pico2vibe::kProductionOpticalModelVersion;
 
 struct OpticalCalibrationRecord {
     std::string candidate_id;
@@ -100,27 +101,7 @@ inline void ensure_parent_dir(const std::filesystem::path& p) {
 
 inline std::string optical_calibration_fingerprint(const OpticalCalibration& cal,
                                                  const std::string& model_version = kOpticalModelVersion) {
-    uint64_t h = 14695981039346656037ull;
-    h = detail::fnv1a_str(h, model_version);
-    h = detail::fnv1a_f32(h, cal.lampAttack);
-    h = detail::fnv1a_f32(h, cal.lampRelease);
-    h = detail::fnv1a_f32(h, cal.lampGamma);
-    h = detail::fnv1a_f32(h, cal.lampBias);
-    h = detail::fnv1a_f32(h, cal.intensityBias);
-    h = detail::fnv1a_f32(h, cal.lampDrive);
-    h = detail::fnv1a_f32(h, cal.ldrAttack);
-    h = detail::fnv1a_f32(h, cal.ldrRelease);
-    h = detail::fnv1a_f32(h, cal.ldrCurve);
-    for (int i = 0; i < 4; ++i) {
-        h = detail::fnv1a_f32(h, cal.cells[i].measuredMeanResistance);
-        h = detail::fnv1a_f32(h, cal.cells[i].measuredMinResistance);
-        h = detail::fnv1a_f32(h, cal.cells[i].measuredMaxResistance);
-        h = detail::fnv1a_f32(h, cal.cells[i].sensitivity);
-        h = detail::fnv1a_f32(h, cal.cells[i].responseScale);
-    }
-    h = detail::fnv1a_f32(h, cal.regionPower);
-    h = detail::fnv1a_f32(h, cal.tolerance);
-
+    const uint64_t h = pico2vibe::optical_calibration_fingerprint_u64(cal, model_version.c_str());
     std::ostringstream oss;
     oss << std::hex << std::nouppercase << std::setfill('0') << std::setw(16) << h;
     return oss.str();
@@ -213,12 +194,7 @@ inline OpticalCalibration make_cand_b_power_calibration() {
 }
 
 inline OpticalCalibration make_cand_b_refit_calibration() {
-    OpticalCalibration c = make_cand_a_m41_calibration();
-    c.lampBias = 0.4214146236122678f;
-    c.intensityBias = 0.053932325649448006f;
-    c.lampDrive = 0.9713332182202683f;
-    c.regionPower = 2.5428810396024337f;
-    return c;
+    return pico2vibe::make_production_optical_calibration();
 }
 
 inline const std::vector<OpticalCalibrationRecord>& calibration_registry() {

@@ -261,6 +261,25 @@ if(Python3_FOUND)
         COMMAND ${Python3_EXECUTABLE} "${analysis_checks}" notches $<TARGET_FILE:notch_branch_analysis>)
 endif()
 
+# M5.2 B_REFIT production equivalence & freeze regression targets
+add_executable(production_b_refit_equivalence_test
+    src/production_b_refit_equivalence_test.cpp
+    src/processor.cpp
+    src/wav_io.cpp
+)
+configure_desktop_tool_target(production_b_refit_equivalence_test)
+add_test(
+    NAME production_b_refit_equivalence_test
+    COMMAND production_b_refit_equivalence_test --manifest "${CMAKE_CURRENT_LIST_DIR}/../docs/regression/m5-2/golden-reference-manifest.json"
+)
+
+add_executable(m5_2_freeze_analyze
+    src/m5_2_freeze_analyze.cpp
+    src/processor.cpp
+    src/wav_io.cpp
+)
+configure_desktop_tool_target(m5_2_freeze_analyze)
+
 find_program(NODE_EXECUTABLE NAMES node nodejs)
 if(NODE_EXECUTABLE)
     add_test(NAME listening_key_test
