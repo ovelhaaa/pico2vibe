@@ -12,6 +12,7 @@ import random
 import shutil
 import subprocess
 import zipfile
+import tempfile
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 MANIFEST_PATH = REPO_ROOT / "desktop_tools" / "calibrations" / "optical_calibrations.json"
@@ -58,7 +59,15 @@ def build_score_sheet(n_candidates: int, group: str, set_mode: str) -> str:
     )
 
 
-def build_instructions(set_mode: str, group: str, seed: int) -> str:
+def build_instructions(set_mode: str, group: str, seed: int, blind: bool) -> str:
+    if not blind:
+        return f"""# Named listening pack
+
+Set `{set_mode}`, group `{group}`. Open desktop_tools/listening/index.html and
+select this directory. Compare the named tracks in named/level_matched or
+named/raw and export the evaluation as JSON. See manifest.json for metadata.
+"""
+
     return f"""# M5.1 Offline Blind Listening Instructions
 
 ## Pack Summary
@@ -107,12 +116,6 @@ def main():
     if args.cand_id not in cal_by_id and not args.cand_bias_region:
         raise ValueError(f"Unknown --cand-id '{args.cand_id}' in {MANIFEST_PATH}")
 
-    out_dir = Path(args.out_dir)
-    stage_dir = out_dir.parent / (out_dir.name + "_staging")
-    if stage_dir.exists():
-        shutil.rmtree(stage_dir)
-    stage_dir.mkdir(parents=True, exist_ok=True)
-
     di_dir = Path(args.user_di_dir) if args.user_di_dir else None
     if di_dir is not None:
         if not di_dir.exists() or not di_dir.is_dir():
@@ -122,6 +125,46 @@ def main():
         if has_wav:
             di_dir = DEFAULT_USER_AUDIO
 
+    requested = Path(args.out_dir).absolute()
+    if requested.is_symlink():
+        raise ValueError("Destination must not be a symlink")
+    out_dir = requested.resolve()
+    archive = out_dir.parent / (out_dir.name + ".zip")
+    protected = [DEFAULT_USER_AUDIO.resolve()]
+    if di_dir:
+        protected.append(di_dir.resolve())
+    for dest in [out_dir] + ([archive] if args.zip else []):
+        if dest in (REPO_ROOT, Path.cwd().resolve()) or dest in REPO_ROOT.parents or dest in Path.cwd().resolve().parents:
+            raise ValueError(f"Unsafe destination: {dest}")
+        if any(dest == src or src in dest.parents or dest in src.parents for src in protected):
+            raise ValueError("Input and destination overlap")
+    if out_dir.exists():
+        if not out_dir.is_dir() or any(out_dir.iterdir()):
+            raise ValueError("Choose a new or empty output directory to preserve existing files")
+    if args.zip and (archive.exists() or archive.is_symlink()):
+        raise ValueError(f"Archive already exists: {archive}")
+    out_dir.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".listening-", dir=out_dir.parent) as temp:
+        stage_dir = Path(temp) / "pack"
+        stage_dir.mkdir()
+        generate(args, manifest_root, di_dir, stage_dir)
+        if args.zip:
+            staged_zip = Path(temp) / "pack.zip"
+            with zipfile.ZipFile(staged_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                for item in sorted(stage_dir.rglob("*")):
+                    if item.is_file():
+                        zf.write(item, arcname=str(Path(out_dir.name) / item.relative_to(stage_dir)))
+        if out_dir.exists():
+            out_dir.rmdir()  # succeeds only for an empty directory
+        stage_dir.rename(out_dir)
+        if args.zip:
+            with staged_zip.open("rb") as src, archive.open("xb") as dst:
+                shutil.copyfileobj(src, dst)
+            print(f"Packaged ZIP archive: {archive}")
+    print(f"Generated M5.1 listening pack in {out_dir}")
+
+
+def generate(args, manifest_root, di_dir, stage_dir):
     named_dir = stage_dir / "named"
     cmd = [
         args.exe,
@@ -149,8 +192,16 @@ def main():
     pack_meta = json.loads((named_dir / "pack_meta.json").read_text(encoding="utf-8"))
     (named_dir / "pack_meta.json").unlink()
 
+    # Bind evaluations to the actual audio, metadata and order without revealing names.
+    digest = hashlib.sha256(json.dumps([pack_meta, args.seed, args.blind], sort_keys=True).encode())
+    for wav in sorted(named_dir.rglob("*.wav")):
+        digest.update(wav.relative_to(named_dir).as_posix().encode())
+        with wav.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(chunk)
+    pack_id = digest.hexdigest()
     full_manifest = {
-        "schema_version": "pico2vibe.listening_pack_manifest.v1",
+        "listening_pack_id": pack_id, "schema_version": "pico2vibe.listening_pack_manifest.v1",
         "set_mode": args.set_mode,
         "group": args.group,
         "blind_seed": args.seed,
@@ -223,7 +274,7 @@ def main():
             })
 
         answer_key = {
-            "schema_version": "pico2vibe.listening_answer_key.v1",
+            "listening_pack_id": pack_id, "schema_version": "pico2vibe.listening_answer_key.v1",
             "seed": args.seed,
             "set_mode": args.set_mode,
             "group": args.group,
@@ -232,7 +283,7 @@ def main():
         (stage_dir / "answer_key.json").write_text(json.dumps(answer_key, indent=2), encoding="utf-8")
 
         blind_manifest = {
-            "schema_version": "pico2vibe.listening_blind_manifest.v1",
+            "listening_pack_id": pack_id, "schema_version": "pico2vibe.listening_blind_manifest.v1",
             "set_mode": args.set_mode,
             "group": args.group,
             "blind_seed": args.seed,
@@ -244,23 +295,8 @@ def main():
         )
 
     (stage_dir / "LISTENING_INSTRUCTIONS.md").write_text(
-        build_instructions(args.set_mode, args.group, args.seed), encoding="utf-8"
+        build_instructions(args.set_mode, args.group, args.seed, args.blind), encoding="utf-8"
     )
-
-    if out_dir.exists():
-        shutil.rmtree(out_dir)
-    shutil.move(str(stage_dir), str(out_dir))
-
-    if args.zip:
-        zip_path = out_dir.with_suffix(".zip")
-        with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-            for item in sorted(out_dir.rglob("*")):
-                if item.is_file():
-                    zf.write(item, arcname=str(Path(out_dir.name) / item.relative_to(out_dir)))
-        print(f"Packaged ZIP archive: {zip_path}")
-
-    print(f"Generated M5.1 listening pack in {out_dir}")
-
 
 if __name__ == "__main__":
     main()

@@ -52,9 +52,9 @@ inline Bs1770FilterPair make_bs1770_k_weighting(double sample_rate_hz) {
     constexpr double q_s2 = 0.5003270373238773;
     const double k2 = std::tan(kPi * f0_s2 / sample_rate_hz);
     const double a0_2 = 1.0 + k2 / q_s2 + k2 * k2;
-    fp.rlb.b0 = 1.0 / a0_2;
-    fp.rlb.b1 = -2.0 / a0_2;
-    fp.rlb.b2 = 1.0 / a0_2;
+    fp.rlb.b0 = 1.0;
+    fp.rlb.b1 = -2.0;
+    fp.rlb.b2 = 1.0;
     fp.rlb.a1 = 2.0 * (k2 * k2 - 1.0) / a0_2;
     fp.rlb.a2 = (1.0 - k2 / q_s2 + k2 * k2) / a0_2;
     return fp;
@@ -212,6 +212,9 @@ inline std::vector<LevelMatchEntry> compute_group_level_matching(const std::vect
     bool any_non_silent = false;
     for (size_t i = 0; i < buffers.size(); ++i) {
         orig[i] = measure_bs1770_loudness(buffers[i], 0, common_len);
+        for (size_t k = common_len; k < buffers[i].left.size(); ++k)
+            orig[i].peak = std::max(orig[i].peak, static_cast<double>(
+                std::max(std::abs(buffers[i].left[k]), std::abs(buffers[i].right[k]))));
         if (orig[i].rms > 1e-8) any_non_silent = true;
         if (!orig[i].lufs_valid) all_lufs_valid = false;
     }
@@ -269,7 +272,12 @@ inline std::vector<LevelMatchEntry> compute_group_level_matching(const std::vect
             scaled.left[k] *= g;
             scaled.right[k] *= g;
         }
-        const auto fin = measure_bs1770_loudness(scaled, 0, common_len);
+        auto fin = measure_bs1770_loudness(scaled, 0, common_len);
+        for (size_t k = common_len; k < scaled.left.size(); ++k) {
+            const double peak = std::max(std::abs(scaled.left[k]), std::abs(scaled.right[k]));
+            fin.peak = std::max(fin.peak, peak);
+            if (peak >= 1.0) ++fin.clipping_count;
+        }
         e.final_rms = fin.rms;
         e.final_lufs_valid = fin.lufs_valid;
         e.final_lufs = fin.lufs;

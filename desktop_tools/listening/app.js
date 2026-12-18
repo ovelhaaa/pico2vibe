@@ -29,6 +29,8 @@
   };
 
   const state = {
+    generation: 0,
+    playbackLoop: null,
     filesByRelPath: new Map(),
     blindManifest: null,
     namedManifest: null,
@@ -109,11 +111,9 @@
   function getCurrentPlayheadSec() {
     if (!state.isPlaying || !state.audioCtx) return state.startOffsetSec;
     const elapsed = Math.max(0, state.audioCtx.currentTime - state.playbackStartedAtCtxSec);
-    const loopOn = els.loopToggle.checked;
-    const ls = clampLoopStart();
-    const le = clampLoopEnd();
+    const { loopOn, ls, le } = state.playbackLoop;
     let pos = state.startOffsetSec + elapsed;
-    if (loopOn && le > ls + 0.01) {
+    if (loopOn && le > ls) {
       if (pos >= le) {
         pos = ls + ((pos - ls) % (le - ls));
       }
@@ -180,13 +180,14 @@
   }
 
   async function loadCurrentSignal(preservePositionSec = 0, resumePlayback = false) {
-    stopAudioNodes();
+    const generation = resetSignal();
     const manifest = getActiveManifest();
     if (!manifest || !manifest.signals.length) return;
     const sig = manifest.signals[state.currentSignalIndex];
     if (!sig) return;
 
     await ensureAudioContext();
+    if (generation !== state.generation) return;
     setStatus(`Decoding ${sig.signal} (${state.gainMode})...`);
 
     const slotSpecs = [];
@@ -227,6 +228,7 @@
     for (const sp of slotSpecs) {
       const pathToLoad = state.gainMode === "raw" ? sp.rawPath : sp.matchedPath;
       const buf = await decodeSlotFile(pathToLoad);
+      if (generation !== state.generation) return;
       maxDur = Math.max(maxDur, buf.duration);
       const revealedName =
         state.revealed && state.answerKey && state.answerKey.signals[sig.signal]
@@ -285,12 +287,15 @@
 
   async function startPlayback(offsetSec) {
     if (!state.slots.length) return;
+    const generation = state.generation;
     await ensureAudioContext();
+    if (generation !== state.generation) return;
     stopAudioNodes();
 
-    const loopOn = els.loopToggle.checked;
     const ls = clampLoopStart();
     const le = clampLoopEnd();
+    const loopOn = els.loopToggle.checked && le > ls;
+    state.playbackLoop = { loopOn, ls, le };
     let offset = Math.max(0, offsetSec);
     if (loopOn && offset >= le) offset = ls;
     if (!loopOn && offset >= state.durationSec) offset = 0;
@@ -308,7 +313,9 @@
         src.loopEnd = le;
       }
       const gain = state.audioCtx.createGain();
-      gain.gain.setValueAtTime(idx === state.activeSlotIndex ? 1.0 : 0.0, when);
+      slot.from = slot.to = idx === state.activeSlotIndex ? 1 : 0;
+      slot.rampStart = when;
+      gain.gain.setValueAtTime(slot.from, when);
       src.connect(gain).connect(state.audioCtx.destination);
       src.start(when, offset);
       slot.source = src;
@@ -325,7 +332,7 @@
     const pos = getCurrentPlayheadSec();
     els.seekBar.value = pos.toFixed(3);
     els.timeReadout.textContent = `${pos.toFixed(2)}s / ${state.durationSec.toFixed(2)}s`;
-    if (!els.loopToggle.checked && pos >= state.durationSec - 0.005) {
+    if (!state.playbackLoop.loopOn && pos >= state.durationSec) {
       stopAudioNodes();
       state.startOffsetSec = 0;
       els.seekBar.value = "0";
@@ -340,19 +347,19 @@
     const oldIndex = state.activeSlotIndex;
     state.activeSlotIndex = newIndex;
     if (state.isPlaying && state.audioCtx && oldIndex !== newIndex) {
-      const now = state.audioCtx.currentTime;
-      const oldGain = state.slots[oldIndex]?.gainNode;
-      const newGain = state.slots[newIndex]?.gainNode;
-      if (oldGain) {
-        oldGain.gain.cancelScheduledValues(now);
-        oldGain.gain.setValueAtTime(oldGain.gain.value, now);
-        oldGain.gain.linearRampToValueAtTime(0.0, now + CROSSFADE_SEC);
-      }
-      if (newGain) {
-        newGain.gain.cancelScheduledValues(now);
-        newGain.gain.setValueAtTime(newGain.gain.value, now);
-        newGain.gain.linearRampToValueAtTime(1.0, now + CROSSFADE_SEC);
-      }
+      // Retarget all ramps together, including any slot still fading out.
+      const now = Math.max(state.audioCtx.currentTime, state.playbackStartedAtCtxSec);
+      state.slots.forEach((slot, idx) => {
+        const t = Math.min(1, Math.max(0, (now - slot.rampStart) / CROSSFADE_SEC));
+        const held = slot.from + t * (slot.to - slot.from);
+        const gain = slot.gainNode.gain;
+        gain.cancelScheduledValues(now);
+        gain.setValueAtTime(held, now);
+        slot.rampStart = now;
+        slot.from = held;
+        slot.to = idx === newIndex ? 1 : 0;
+        gain.linearRampToValueAtTime(slot.to, now + CROSSFADE_SEC);
+      });
     }
     renderSlots();
   }
@@ -431,8 +438,24 @@
     }
   }
 
-  async function handleFolderSelect(fileList) {
+  function resetSignal() {
     stopAudioNodes();
+    state.slots = [];
+    state.startOffsetSec = state.durationSec = 0;
+    els.slotGrid.innerHTML = els.scoreTbody.innerHTML = "";
+    els.timeReadout.textContent = "0.00s / 0.00s";
+    els.seekBar.value = "0";
+    for (const control of [els.btnGainMatched, els.btnGainRaw, els.btnPlayPause,
+      els.btnRestart, els.loopStartInput, els.loopEndInput, els.seekBar,
+      els.btnExportJson, els.btnRevealKey]) control.disabled = true;
+    return ++state.generation;
+  }
+
+  async function handleFolderSelect(fileList) {
+    const generation = resetSignal();
+    els.signalSelect.innerHTML = "";
+    els.signalSelect.disabled = true;
+    state.gainMode = "level_matched";
     state.filesByRelPath.clear();
     state.blindManifest = null;
     state.namedManifest = null;
@@ -444,9 +467,13 @@
       state.filesByRelPath.set(normalizeRelPath(f), f);
     }
 
-    state.blindManifest = await readJsonFile("blind_manifest.json");
+    const blind = await readJsonFile("blind_manifest.json");
+    if (generation !== state.generation) return;
+    state.blindManifest = blind;
     if (!state.blindManifest) {
-      state.namedManifest = await readJsonFile("manifest.json");
+      const named = await readJsonFile("manifest.json");
+      if (generation !== state.generation) return;
+      state.namedManifest = named;
       state.blindMode = false;
     } else {
       state.blindMode = true;
@@ -539,7 +566,14 @@
         "Reveal candidate identities from answer_key.json? Make sure you finished scoring first."
       );
       if (!ok) return;
-      state.answerKey = await readJsonFile("answer_key.json");
+      const generation = state.generation;
+      const key = await readJsonFile("answer_key.json");
+      if (generation !== state.generation) return;
+      if (!key?.signals || key.listening_pack_id !== getActiveManifest().listening_pack_id) {
+        setStatus("Answer key does not match this listening pack.");
+        return;
+      }
+      state.answerKey = key;
       state.revealed = true;
       const sig = getActiveManifest().signals[state.currentSignalIndex];
       state.slots.forEach((slot) => {
@@ -562,6 +596,7 @@
       playback_chain: els.chainInput.value.trim(),
       blind_mode: state.blindMode,
       identities_revealed_at_export: state.revealed,
+      listening_pack_id: manifest?.listening_pack_id || null,
       set_mode: manifest?.set_mode || "",
       group: manifest?.group || "",
       evaluations: state.evaluations,

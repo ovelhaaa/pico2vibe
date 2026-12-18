@@ -72,6 +72,8 @@ inline std::string json_escape(const std::string& s) {
         if (ch == '\\') oss << "\\\\";
         else if (ch == '"') oss << "\\\"";
         else if (ch == '\n') oss << "\\n";
+        else if (static_cast<unsigned char>(ch) < 32)
+            oss << "\\u00" << std::hex << std::setw(2) << std::setfill('0') << static_cast<unsigned>(ch);
         else oss << ch;
     }
     return oss.str();

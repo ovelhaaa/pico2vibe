@@ -125,7 +125,13 @@ std::complex<double> eval_domain_transfer(const Vibe& v,
     const double dry_gain = dry_gain_raw * norm;
     const double wet_gain = wet_gain_raw * norm;
 
-    return dry_gain + wet_gain * linear_stage_gain * h_hp * h_gb * h_tilt * h_aa;
+    // High uses one midpoint average and one smoother at each BJT stage.
+    std::complex<double> wrappers = 1.0;
+    if (pc.quality == VibeQualityMode::High && !vp.legacy_saturation) {
+        const auto stage = 0.5 * (1.0 + z1) * 0.72 / (1.0 - 0.28 * z1);
+        wrappers = stage * stage;
+    }
+    return dry_gain + wet_gain * wrappers * linear_stage_gain * h_hp * h_gb * h_tilt * h_aa;
 }
 
 void run_case(const ProbeCase& pc,
@@ -313,6 +319,16 @@ int main(int argc, char** argv) {
             }
         }
 
+        const fs::path outputs[] = {out_csv, confidence_csv, trace_path, coverage_csv};
+        for (int i = 0; i < 4; ++i) {
+            for (int j = 0; j < i; ++j) {
+                const auto& a = outputs[i];
+                const auto& b = outputs[j];
+                if (fs::weakly_canonical(fs::absolute(a)) == fs::weakly_canonical(fs::absolute(b)) ||
+                    (fs::exists(a) && fs::exists(b) && fs::equivalent(a, b)))
+                    throw std::runtime_error("Notch CSV paths must be distinct");
+            }
+        }
         pico2vibe_cal::detail::ensure_parent_dir(out_csv);
         pico2vibe_cal::detail::ensure_parent_dir(confidence_csv);
         pico2vibe_cal::detail::ensure_parent_dir(trace_path);

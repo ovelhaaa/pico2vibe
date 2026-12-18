@@ -108,7 +108,7 @@ cmake --build build/m5-1/desktop --parallel 4
 ctest --test-dir build/m5-1/desktop --output-on-failure
 
 # 2. Optical grid reproduction, sensitivity & ablation
-build/m5-1/desktop/optical_id_tool --mode m21-grid > build/m5-1/m21_grid.csv
+build/m5-1/desktop/optical_id_tool --mode m21-grid --out-dir build/m5-1 # writes m21_repro.csv
 python desktop_tools/scripts/m5_optical_id.py --tool build/m5-1/desktop/optical_id_tool.exe --out-dir build/m5-1/optics_id
 
 # 3. Grey-box analog validation & individual notch branch analysis
@@ -119,6 +119,10 @@ build/m5-1/desktop/notch_branch_analysis --out-csv docs/regression/m5-1/notch-br
 # 4. Controlled A/B comparison, blind listening pack & plots
 build/m5-1/desktop/m5_audio_compare --out-csv docs/regression/m5-1/audio-comparison.csv --levels-csv docs/regression/m5-1/listening-levels.csv --frozen-csv docs/regression/m5-1/frozen-response.csv --spectral-csv docs/regression/m5-1/spectral-measurement-validation.csv
 python desktop_tools/scripts/generate_listening_pack.py --exe build/m5-1/desktop/m5_audio_compare.exe --out-dir build/m5-1/listening_pack --blind --seed 42
+foreach ($cid in "cand_a_m41","cand_b_m5","cand_b_region","cand_b_thermal","cand_b_refit") {
+    build/m5-1/desktop/optical_id_tool --mode extended-grid --candidate $cid --out-dir "build/m5-1/speed_sweep/$cid"
+    if ($LASTEXITCODE -ne 0) { throw "Sweep failed for $cid" }
+}
 python desktop_tools/scripts/plot_m5_1.py
 
 # 5. JUCE VST3 build, JUCE tests & pluginval (strictness 8)

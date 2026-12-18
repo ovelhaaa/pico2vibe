@@ -174,6 +174,8 @@ def load_speed_sweep_summary(cid: str):
         if r["cell"] == "1" and abs(float(r["intensity"]) - 0.8) < 1e-4:
             pts[float(r["speed_hz"])].append(r)
     speeds = sorted(pts.keys())
+    if len(speeds) != 14 or any(len(v) != 1 for v in pts.values()):
+        raise ValueError(f"Incomplete speed sweep for {cid}")
     lags = [float(pts[s][0]["lamp_lag_cycles"]) for s in speeds]
     b_exc = [float(pts[s][0]["b_mod_depth"]) for s in speeds]
     return speeds, lags, b_exc
@@ -181,12 +183,11 @@ def load_speed_sweep_summary(cid: str):
 
 def plot_speed_sweeps():
     cids = ["cand_a_m41", "cand_b_m5", "cand_b_region", "cand_b_thermal", "cand_b_refit"]
+    summaries = {cid: load_speed_sweep_summary(cid) for cid in cids}
     fig1, ax1 = plt.subplots(figsize=(8.6, 4.8))
     fig2, ax2 = plt.subplots(figsize=(8.6, 4.8))
     for cid in cids:
-        if not (SPEED_SWEEP_DIR / cid / "extended_grid.csv").exists():
-            continue
-        sp, lags, b_exc = load_speed_sweep_summary(cid)
+        sp, lags, b_exc = summaries[cid]
         ls = "--" if cid in ("cand_b_region", "cand_b_thermal") else "-"
         ax1.plot(sp, lags, marker="o", markersize=4, linestyle=ls, color=COLORS[cid], label=LABELS[cid])
         ax2.plot(sp, b_exc, marker="o", markersize=4, linestyle=ls, color=COLORS[cid], label=LABELS[cid])

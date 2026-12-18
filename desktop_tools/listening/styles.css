@@ -163,8 +163,16 @@ input[type="number"] {
   cursor: pointer;
 }
 
+.file-btn:focus-within {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+
 .file-btn input {
-  display: none;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
 }
 
 .btn.primary {

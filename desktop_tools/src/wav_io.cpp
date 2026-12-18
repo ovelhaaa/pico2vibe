@@ -292,8 +292,8 @@ void write_wav_file_float32(const std::string& path, const StereoBuffer& buffer)
     write_u32_le(out, data_bytes);
 
     for (uint32_t i = 0; i < frame_count; ++i) {
-        const float l = std::isfinite(buffer.left[i]) ? std::max(-1.0f, std::min(1.0f, buffer.left[i])) : 0.0f;
-        const float r = std::isfinite(buffer.right[i]) ? std::max(-1.0f, std::min(1.0f, buffer.right[i])) : 0.0f;
+        const float l = std::isfinite(buffer.left[i]) ? buffer.left[i] : 0.0f;
+        const float r = std::isfinite(buffer.right[i]) ? buffer.right[i] : 0.0f;
         write_f32_le(out, l);
         write_f32_le(out, r);
     }

@@ -56,6 +56,8 @@ jobs:
           cmake --build build/desktop_tools --target m5_audio_compare -j
 
       - name: Generate reproducible blind listening pack
+        env:
+          PACK_SEED: ${{ inputs.seed }}
         run: |
           EXTRA_ARGS=""
           if [ "${{ inputs.minimal_signals }}" = "true" ]; then
@@ -66,7 +68,7 @@ jobs:
             --out-dir build/listening_pack \
             --set "${{ inputs.set_mode }}" \
             --group "${{ inputs.group }}" \
-            --seed "${{ inputs.seed }}" \
+            --seed "$PACK_SEED" \
             --synth-only \
             --blind \
             --zip \

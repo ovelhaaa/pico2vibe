@@ -283,7 +283,7 @@ not a simulation of the complete nonlinear loop. Full methods and decision:
 ## M5 & M5.1 scientific calibration, validation, and listening tools
 
 M5 & M5.1 keep `Studio` as the default processing variant across `dsp_validate`
-(`src/analysis_main.cpp`) and `univibe_cli`, while adding explicit `--variant
+(`src/analysis_main.cpp`) and `univibe_cli`. Only `dsp_validate` adds explicit `--variant
 studio|reference`, `--nominal-components`, and `--sample-rate` options for
 controlled scientific evaluation without altering production defaults.
 

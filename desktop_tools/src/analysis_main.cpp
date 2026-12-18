@@ -780,13 +780,13 @@ void write_mix_sweep_report(const fs::path& path,
     }
 
     const float mixes[] = {0.20f, 0.35f, 0.50f, 0.65f, 0.80f};
-    const auto sweep_in = generate_log_sweep(20.0f, 12000.0f, cfg.sweep_seconds);
+    const auto sweep_in = generate_log_sweep(20.0f, std::min(12000.0f, 0.49f * cfg.sample_rate_hz), cfg.sweep_seconds);
     for (float mix : mixes) {
         UnivibeParams params = base_params;
         params.mix = mix;
         auto sweep_out = sweep_in;
         process(params, sweep_out);
-        const auto fr = frequency_response_from_sweep(sweep_in.left, sweep_out.left, cfg.sweep_seconds, 20.0f, 12000.0f, 120);
+        const auto fr = frequency_response_from_sweep(sweep_in.left, sweep_out.left, cfg.sweep_seconds, 20.0f, std::min(12000.0f, 0.49f * cfg.sample_rate_hz), 120);
         const auto notch = notch_tracking_from_sweep(fr);
         const auto image = stereo_image_metrics(sweep_out);
         float deepest = 0.0f;
@@ -861,12 +861,12 @@ CalibrationMetrics run_preset(const std::string& preset_name, const RunConfig& c
         worst_thd_db = std::max(worst_thd_db, thd_db);
     }
 
-    auto sweep_in = generate_log_sweep(20.0f, 12000.0f, cfg.sweep_seconds);
+    auto sweep_in = generate_log_sweep(20.0f, std::min(12000.0f, 0.49f * cfg.sample_rate_hz), cfg.sweep_seconds);
     auto sweep_out = sweep_in;
     process(params, sweep_out);
     write_signal_pair(signal_dir, "log_sweep", sweep_in, sweep_out);
 
-    const auto fr = frequency_response_from_sweep(sweep_in.left, sweep_out.left, cfg.sweep_seconds, 20.0f, 12000.0f, 120);
+    const auto fr = frequency_response_from_sweep(sweep_in.left, sweep_out.left, cfg.sweep_seconds, 20.0f, std::min(12000.0f, 0.49f * cfg.sample_rate_hz), 120);
     write_csv_freq(metric_dir / "frequency_response.csv", fr, "gain_db");
 
     const auto notch = notch_tracking_from_sweep(fr);

@@ -163,6 +163,10 @@ inline CycleScheduleResult run_sample_aware_cycle_schedule(Vibe& v, float rate_h
         throw std::runtime_error("Invalid rate_hz or sample_rate_hz in cycle scheduler");
     }
 
+    if (!std::isfinite(rate_hz) || !std::isfinite(sample_rate_hz) ||
+        n_frames > static_cast<double>(sample_rate_hz) / rate_hz)
+        throw std::runtime_error("Requested cycle frames exceed available samples");
+
     // 1. Warm optical model to periodic steady state
     const long long settle_samples = static_cast<long long>(
         std::ceil(std::max(5.0 / std::max(0.05f, rate_hz), 3.0) * sample_rate_hz));

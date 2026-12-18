@@ -97,6 +97,7 @@ public:
     DesktopUnivibeProcessor& operator=(const DesktopUnivibeProcessor&) = delete;
 
     void process_in_place(std::vector<float>& left, std::vector<float>& right);
+    OpticalCalibration effective_calibration() const;
     AudioMetrics last_metrics() const;
 
 private:

@@ -13,8 +13,9 @@ A standalone, zero-dependency HTML/CSS/JavaScript A/B comparison utility for gen
 ## Usage
 1. Generate a listening pack locally:
    ```bash
-   python desktop_tools/scripts/generate_listening_pack.py --set musical --group classic_pulse --blind --seed 42
+   python desktop_tools/scripts/generate_listening_pack.py --exe build/m5-1/desktop/m5_audio_compare --set musical --group classic_pulse --blind --seed 42
    ```
+   Use a new or empty output folder for each pack. The exported listening_pack_id links scores to the correct key.
 2. Open `desktop_tools/listening/index.html` in Chromium, Edge, or Firefox (either via `file://` or a local `python -m http.server --directory desktop_tools/listening 8000`).
 3. Click **Select Listening Pack Folder** and pick the generated `build/m5-1/listening_pack` directory.
 4. Audition with `Space` (Play/Pause), `0` (Dry Reference), and `1..9` (Blind candidates).

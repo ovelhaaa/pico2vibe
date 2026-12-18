@@ -43,11 +43,9 @@ int main() {
         chk(fp.shelf.b2, 1.19839281085285, "shelf.b2");
         chk(fp.shelf.a1, -1.69065929318241, "shelf.a1");
         chk(fp.shelf.a2, 0.73248077421585, "shelf.a2");
-        chk(fp.rlb.b0 / fp.rlb.b0, 1.0, "rlb.b0_norm");
-        chk(fp.rlb.b1 / fp.rlb.b0, -2.0, "rlb.b1_norm");
-        chk(fp.rlb.b2 / fp.rlb.b0, 1.0, "rlb.b2_norm");
-        const double hf_gain = (fp.rlb.b0 - fp.rlb.b1 + fp.rlb.b2) / (1.0 - fp.rlb.a1 + fp.rlb.a2);
-        chk(hf_gain, 1.0, "rlb.hf_unity_gain");
+        chk(fp.rlb.b0, 1.0, "rlb.b0");
+        chk(fp.rlb.b1, -2.0, "rlb.b1");
+        chk(fp.rlb.b2, 1.0, "rlb.b2");
         chk(fp.rlb.a1, -1.99004745483398, "rlb.a1");
         chk(fp.rlb.a2, 0.99007225036621, "rlb.a2");
     }
@@ -146,6 +144,21 @@ int main() {
         }
     }
 
+    // A peak outside the shared loudness window must still limit the group.
+    {
+        StereoBuffer a;
+        a.sample_rate = 48000;
+        a.left.assign(1024, 0.1f);
+        a.right = a.left;
+        auto b = a;
+        b.left.push_back(0.0f);
+        b.right.push_back(2.0f);
+        const auto match = pico2vibe_audio::compute_group_level_matching({a, b}, 0, -1.0);
+        if (std::abs(match[1].peak_dbfs + 1.0) > 1e-4 || match[1].clipping_count != 0) {
+            std::cerr << "[FAIL] tail peak outside shared window\n";
+            ++failures;
+        }
+    }
     if (failures > 0) {
         std::cerr << "listening_pack_level_match_test FAILED (" << failures << " failures)\n";
         return 1;

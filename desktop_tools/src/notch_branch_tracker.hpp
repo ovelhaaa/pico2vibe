@@ -394,12 +394,14 @@ public:
                     const double vel_wrap = (br.obs.front().log2_f - br.obs.back().log2_f) / dt_wrap;
                     s.max_vel_oct_s = std::max(s.max_vel_oct_s, std::abs(vel_wrap));
                     const double dt_prev = br.obs.back().time_s - br.obs[br.obs.size() - 2].time_s;
-                    const double vel_prev = (br.obs.back().log2_f - br.obs[br.obs.size() - 2].log2_f) / std::max(1e-8, dt_prev);
-                    const double dt_next = br.obs[1].time_s - br.obs.front().time_s;
-                    const double vel_next = (br.obs[1].log2_f - br.obs.front().log2_f) / std::max(1e-8, dt_next);
-                    const double a1 = (vel_wrap - vel_prev) / std::max(1e-8, 0.5 * (dt_prev + dt_wrap));
-                    const double a2 = (vel_next - vel_wrap) / std::max(1e-8, 0.5 * (dt_wrap + dt_next));
-                    s.max_accel_oct_s2 = std::max(s.max_accel_oct_s2, std::max(std::abs(a1), std::abs(a2)));
+                    if (dt_prev > 1e-8 && br.obs[1].time_s - br.obs.front().time_s > 1e-8) {
+                        const double vel_prev = (br.obs.back().log2_f - br.obs[br.obs.size() - 2].log2_f) / std::max(1e-8, dt_prev);
+                        const double dt_next = br.obs[1].time_s - br.obs.front().time_s;
+                        const double vel_next = (br.obs[1].log2_f - br.obs.front().log2_f) / std::max(1e-8, dt_next);
+                        const double a1 = (vel_wrap - vel_prev) / std::max(1e-8, 0.5 * (dt_prev + dt_wrap));
+                        const double a2 = (vel_next - vel_wrap) / std::max(1e-8, 0.5 * (dt_wrap + dt_next));
+                        s.max_accel_oct_s2 = std::max(s.max_accel_oct_s2, std::max(std::abs(a1), std::abs(a2)));
+                    }
                 }
             }
 

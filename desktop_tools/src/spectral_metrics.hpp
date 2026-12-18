@@ -121,7 +121,7 @@ inline SpectralDistortionMetrics analyze_tone_distortion(const std::vector<float
     out.f0_hz = f0_hz;
     out.lfo_hz = lfo_hz;
     if (!is_supported_sample_rate(sample_rate_hz) || start_offset >= x.size() ||
-        f0_hz <= 0.0 || f0_hz >= 0.5 * static_cast<double>(sample_rate_hz)) {
+        !std::isfinite(f0_hz) || !std::isfinite(lfo_hz) || lfo_hz < 0 || f0_hz <= 0.0 || f0_hz >= 0.5 * static_cast<double>(sample_rate_hz)) {
         return out;
     }
     const size_t avail = x.size() - start_offset;
@@ -181,7 +181,7 @@ inline SpectralDistortionMetrics analyze_tone_distortion(const std::vector<float
     }
 
     if (lfo_hz > 0.0) {
-        const double sb_step_bins = lfo_hz / df;
+        const double sb_step_bins = lfo_hz * n_win / sample_rate_hz;
         out.sidebands_resolved = (sb_step_bins > (static_cast<double>(hbw_int) + 0.5));
         for (int m = 1; m <= max_sideband_order; ++m) {
             for (int sign : {-1, 1}) {
@@ -268,7 +268,8 @@ inline SpectralDistortionMetrics analyze_twotone_imd(const std::vector<float>& x
     out.f2_hz = f2_hz;
     out.lfo_hz = lfo_hz;
     if (!is_supported_sample_rate(sample_rate_hz) || start_offset >= x.size() ||
-        f1_hz <= 0.0 || f2_hz <= 0.0 || f2_hz >= 0.5 * static_cast<double>(sample_rate_hz)) {
+        !std::isfinite(f1_hz) || !std::isfinite(f2_hz) || !std::isfinite(lfo_hz) || lfo_hz < 0 ||
+        f1_hz >= 0.5 * sample_rate_hz || f1_hz <= 0.0 || f2_hz <= 0.0 || f2_hz >= 0.5 * static_cast<double>(sample_rate_hz)) {
         return out;
     }
     const size_t avail = x.size() - start_offset;
@@ -335,7 +336,7 @@ inline SpectralDistortionMetrics analyze_twotone_imd(const std::vector<float>& x
     }
 
     if (lfo_hz > 0.0) {
-        out.sidebands_resolved = ((lfo_hz / df) > (static_cast<double>(hbw_int) + 0.5));
+        out.sidebands_resolved = ((lfo_hz * n_win / sample_rate_hz) > (static_cast<double>(hbw_int) + 0.5));
         for (double fc : {f1_hz, f2_hz}) {
             for (int m = 1; m <= max_sideband_order; ++m) {
                 for (int sign : {-1, 1}) {

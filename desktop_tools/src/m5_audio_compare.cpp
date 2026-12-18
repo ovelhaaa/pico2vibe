@@ -13,6 +13,7 @@
 #include <complex>
 #include <cstdint>
 #include <filesystem>
+#include <set>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
@@ -293,11 +294,13 @@ struct ConditionSpec {
     std::string calibration_id;
     std::string calibration_fingerprint;
     UnivibeParams params;
+    OpticalCalibration effective{};
 };
 
 UnivibeParams build_studio_params(const ControlGroupSpec& grp, const OpticalCalibration* cal_override) {
     UnivibeParams p;
     if (grp.factory_preset_for_studio >= 0) {
+        p.rate_hz = grp.rate_hz;
         p.factory_preset = grp.factory_preset_for_studio;
     } else {
         p.preset = UnivibeParams::Preset::classic_chorus;
@@ -349,7 +352,7 @@ std::vector<ConditionSpec> build_musical_conditions(const ControlGroupSpec& grp,
         {"B_studio_m41", "musical", false, rec_a.candidate_id, fp_a_var, build_studio_params(grp, nullptr)},
         {"C_ref_m41", "musical", false, rec_a.candidate_id, fp_a_nom, make_ref(rec_a.cal)},
         {"D_ref_cand_b", "musical", false, cand_b_rec.candidate_id, fp_b_nom, make_ref(cand_b_rec.cal)},
-        {"E_studio_cand_b", "musical", false, cand_b_rec.candidate_id, fp_b_var, build_studio_params(grp, &cand_b_rec.cal)},
+        {"E_studio_cand_b", "musical", false, cand_b_rec.candidate_id, fp_b_var, build_studio_params(grp, cand_b_rec.candidate_id == rec_a.candidate_id ? nullptr : &cand_b_rec.cal)},
         {"F_studio_b_region", "musical", false, rec_reg.candidate_id, fp_reg_var, build_studio_params(grp, &rec_reg.cal)},
         {"G_studio_b_refit", "musical", false, rec_refit.candidate_id, fp_refit_var, build_studio_params(grp, &rec_refit.cal)},
     };
@@ -447,7 +450,7 @@ void run_frozen_analysis(const fs::path& frozen_csv) {
     out << std::setprecision(8);
     out << "measurement_mode,variant,calibration_id,target_phase,measured_phase,input_type,input_level,"
         << "r1_ohms,brightness,analytical_notch_hz,analytical_notch_db,measured_notch_hz,measured_notch_db,"
-        << "max_ir_fft_err_db,fund_amp,thd_db,frozen_state_delta\n";
+        << "max_ir_fft_err_db,fund_amp,thd_db,frozen_state_delta,centroid_hz,rms\n";
 
     constexpr float kSr = 44100.0f;
     constexpr float kRate = 1.0f;
@@ -534,7 +537,7 @@ void run_frozen_analysis(const fs::path& frozen_csv) {
                     << "impulse," << (is_ref ? 1.0 : 0.05) << ','
                     << pre_opt.resistance[0] << ',' << pre_opt.brightness << ','
                     << ana_notch_hz << ',' << ana_notch_db << ',' << meas_notch_hz << ',' << meas_notch_db << ','
-                    << max_err_db << ",0,-120," << state_delta << '\n';
+                    << max_err_db << ",0,-120," << state_delta << ",,\n";
 
                 // Multi-level small-signal vs large-signal 440 Hz sine distortion at phase 0.250
                 if (std::abs(ph - 0.250) < 1e-6) {
@@ -559,7 +562,7 @@ void run_frozen_analysis(const fs::path& frozen_csv) {
                             << "sine_440hz," << amp << ','
                             << pre_opt.resistance[0] << ',' << pre_opt.brightness << ','
                             << ana_notch_hz << ',' << ana_notch_db << ",0,0,0,"
-                            << sm.fundamental_amp << ',' << sm.thd_db << ",0\n";
+                            << sm.fundamental_amp << ',' << sm.thd_db << ",0,,\n";
                     }
                 }
             }
@@ -576,8 +579,8 @@ void run_frozen_analysis(const fs::path& frozen_csv) {
         DesktopUnivibeProcessor proc(p);
         proc.process_in_place(imp.left, imp.right);
         const auto m = pico2vibe_audio::analyze_basic_audio(imp, nullptr, true);
-        out << "moving_effect_impulse," << (is_ref ? "reference" : "studio") << ",cand_a_m41,0,0,impulse,0.8,0,0,0,0,"
-            << m.centroid_hz << ",0,0," << m.rms << ",-120,0\n";
+        out << "moving_effect_impulse," << (is_ref ? "reference" : "studio") << ",cand_a_m41,,,impulse,0.8,,,,,,,,,,,"
+            << m.centroid_hz << ',' << m.rms << '\n';
     }
     out.flush();
     if (!out) throw std::runtime_error("Failed writing frozen CSV");
@@ -788,6 +791,7 @@ int main(int argc, char** argv) {
                     }
                 }
                 std::sort(wav_paths.begin(), wav_paths.end());
+                std::set<std::string> used_ids;
                 for (const auto& p : wav_paths) {
                     std::string reason;
                     if (!is_valid_wav_header(p, reason)) {
@@ -800,7 +804,11 @@ int main(int argc, char** argv) {
                             std::cout << "[audio_check] Skipped invalid user WAV " << p << ": " << reason << '\n';
                             continue;
                         }
-                        signals.push_back({"user_di_" + p.stem().string(), std::move(di), false, false, false, false, 0.0});
+                        const auto base = "user_di_" + p.stem().string();
+                        auto id = base;
+                        for (size_t n = 2; !used_ids.insert(id).second; ++n)
+                            id = base + "_" + std::to_string(n);
+                        signals.push_back({id, std::move(di), false, false, false, false, 0.0});
                     } catch (const std::exception& e) {
                         std::cout << "[audio_check] Skipped invalid user WAV " << p << ": " << e.what() << '\n';
                     }
@@ -836,7 +844,7 @@ int main(int argc, char** argv) {
         csv << "signal,synthetic,set_name,group_name,condition,calibration_id,calibration_fingerprint,"
             << "input_sr_hz,output_sr_hz,channels,sample_count,"
             << "rms,peak,crest_db,dc_offset,centroid_hz,low_db,mid_db,high_db,"
-            << "stereo_corr,mono_fold_db,am_depth,thd_db,sideband_db,thd_n_db,imd_db,"
+            << "stereo_corr,mono_fold_db,am_depth,thd_db,sideband_db,sideband_status,thd_n_db,imd_db,"
             << "diff_rms_raw_db,diff_rms_matched_db,level_match_method,match_gain_used,applied_gain,orig_lufs,final_lufs,peak_dbfs,clipping_count\n";
 
         std::ofstream lcsv;
@@ -863,12 +871,15 @@ int main(int argc, char** argv) {
             std::vector<StereoBuffer> raw_outputs;
             raw_outputs.reserve(conds.size());
 
-            for (const auto& cond : conds) {
+            for (auto& cond : conds) {
                 StereoBuffer out = sig.buf;
                 if (!cond.is_dry) {
                     UnivibeParams p = cond.params;
                     p.sample_rate_hz = static_cast<float>(sig.buf.sample_rate);
                     DesktopUnivibeProcessor proc(p);
+                    // Factory voicing may adjust lamp timing relative to the catalog entry.
+                    cond.effective = proc.effective_calibration();
+                    cond.calibration_fingerprint = pico2vibe_cal::optical_calibration_fingerprint(cond.effective);
                     proc.process_in_place(out.left, out.right);
                 }
                 raw_outputs.push_back(std::move(out));
@@ -893,6 +904,7 @@ int main(int argc, char** argv) {
                 const auto& le = lvl_entries[ci];
                 const auto bm = pico2vibe_audio::analyze_basic_audio(out, &sig.buf, sig.rectangular_win);
 
+                std::string sb_status = "not_applicable";
                 double thd_db = -120.0, sideband_db = -120.0, thd_n_db = -120.0, imd_db = -120.0;
                 if (sig.check_thd) {
                     const double lfo_hz = cond.is_dry ? 0.0 : cond.params.rate_hz;
@@ -902,6 +914,7 @@ int main(int argc, char** argv) {
                         out.left.size() > out.sample_rate ? out.sample_rate / 2 : 0u);
                     if (sm.valid) {
                         thd_db = sm.thd_db;
+                        if (lfo_hz > 0) sb_status = sm.sidebands_resolved ? "resolved" : "unresolved";
                         sideband_db = sm.sideband_db;
                         thd_n_db = sm.thd_n_db;
                     }
@@ -914,25 +927,28 @@ int main(int argc, char** argv) {
                         out.left.size() > out.sample_rate ? out.sample_rate / 2 : 0u);
                     if (sm.valid) {
                         imd_db = sm.imd_db;
+                        if (lfo_hz > 0) sb_status = sm.sidebands_resolved ? "resolved" : "unresolved";
                         sideband_db = sm.sideband_db;
                         thd_n_db = sm.thd_n_db;
                     }
                 }
 
-                csv << sig.name << ',' << (sig.is_synthetic ? 1 : 0) << ',' << cond.set_name << ',' << grp.name << ','
+                csv << pico2vibe_cal::detail::csv_escape(sig.name) << ',' << (sig.is_synthetic ? 1 : 0) << ',' << cond.set_name << ',' << grp.name << ','
                     << cond.id << ',' << cond.calibration_id << ',' << cond.calibration_fingerprint << ','
                     << sig.buf.sample_rate << ',' << out.sample_rate << ',' << out.source_channels << ',' << out.left.size() << ','
                     << bm.rms << ',' << bm.peak << ',' << bm.crest_db << ',' << bm.dc_offset << ','
                     << bm.centroid_hz << ',' << bm.low_db << ',' << bm.mid_db << ',' << bm.high_db << ','
                     << bm.stereo_corr << ',' << bm.mono_fold_db << ',' << bm.am_depth << ','
-                    << thd_db << ',' << sideband_db << ',' << thd_n_db << ',' << imd_db << ','
+                    << thd_db << ',';
+                if (sb_status == "resolved") csv << sideband_db;
+                csv << ',' << sb_status << ',' << thd_n_db << ',' << imd_db << ','
                     << bm.diff_raw_db << ',' << bm.diff_matched_db << ','
                     << pico2vibe_audio::level_match_method_name(le.method) << ','
                     << le.match_gain << ',' << le.applied_gain << ','
                     << le.orig_lufs << ',' << le.final_lufs << ',' << le.peak_dbfs << ',' << le.clipping_count << '\n';
 
                 if (lcsv.is_open()) {
-                    lcsv << sig.name << ',' << cond.set_name << ',' << grp.name << ',' << cond.id << ','
+                    lcsv << pico2vibe_cal::detail::csv_escape(sig.name) << ',' << cond.set_name << ',' << grp.name << ',' << cond.id << ','
                          << cond.calibration_id << ',' << cond.calibration_fingerprint << ','
                          << le.sample_rate_hz << ',' << le.channels << ',' << le.sample_count << ','
                          << le.orig_rms << ',' << le.orig_lufs << ',' << (le.orig_lufs_valid ? 1 : 0) << ','
@@ -961,7 +977,13 @@ int main(int argc, char** argv) {
                          << "\", \"set_name\": \"" << cond.set_name
                          << "\", \"calibration_id\": \"" << cond.calibration_id
                          << "\", \"fingerprint\": \"" << cond.calibration_fingerprint
-                         << "\", \"is_dry\": " << (cond.is_dry ? "true" : "false")
+                         << "\"";
+                    if (!cond.is_dry) {
+                        meta << ", \"lampAttack\": " << cond.effective.lampAttack
+                             << ", \"lampRelease\": " << cond.effective.lampRelease
+                             << ", \"ldrCurve\": " << cond.effective.ldrCurve;
+                    }
+                    meta << ", \"is_dry\": " << (cond.is_dry ? "true" : "false")
                          << ", \"level_match_method\": \"" << pico2vibe_audio::level_match_method_name(le.method)
                          << "\", \"applied_gain\": " << le.applied_gain
                          << ", \"orig_rms\": " << le.orig_rms

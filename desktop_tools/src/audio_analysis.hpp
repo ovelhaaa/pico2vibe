@@ -239,9 +239,9 @@ inline BasicAudioMetrics analyze_basic_audio(const StereoBuffer& out,
         }
         fft_radix2(a);
         double num = 0.0, den = 0.0, p_lo = 0.0, p_mid = 0.0, p_hi = 0.0;
-        for (size_t k = 1; k < n_fft / 2; ++k) {
+        for (size_t k = 1; k <= n_fft / 2; ++k) {
             const double f = static_cast<double>(k) * sr / static_cast<double>(n_fft);
-            const double p = std::norm(a[k]);
+            const double p = std::norm(a[k]) * (k == n_fft / 2 ? 0.5 : 1.0);
             num += f * p;
             den += p;
             if (f < 250.0) p_lo += p;

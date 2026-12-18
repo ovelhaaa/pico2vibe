@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import wave
 import zipfile
 
 
@@ -33,6 +34,23 @@ def main():
 
     with tempfile.TemporaryDirectory(prefix="pico2vibe_lp_test_") as tmp:
         tmp_path = Path(tmp)
+        di = tmp_path / "di"
+        di.mkdir()
+        with wave.open(str(di / "pulse,1.wav"), "wb") as wav:
+            wav.setparams((1, 2, 48000, 0, "NONE", ""))
+            wav.writeframes((b"\x00\x40" + bytes(94)) * 128)
+        for group in ("classic_pulse", "slow_deep", "medium_pulse", "fast_rotary", "vibrato", "clean_shallow"):
+            dest = tmp_path / group
+            subprocess.run([args.exe, "--di-only", "--user-di-dir", str(di), "--group", group,
+                            "--cand-id", "cand_a_m41", "--wav-out-dir", str(dest),
+                            "--out-csv", str(tmp_path / (group + ".csv"))], check=True)
+            signal = json.loads((dest / "pack_meta.json").read_text())["signals"][0]
+            records = {c["id"]: c for c in signal["conditions"]}
+            raw = dest / "raw" / signal["signal"]
+            for a, b in (("B_studio_m41", "E_studio_cand_b"), ("C_ref_m41", "D_ref_cand_b")):
+                assert records[a]["fingerprint"] == records[b]["fingerprint"], group
+                assert (raw / (a + ".wav")).read_bytes() == (raw / (b + ".wav")).read_bytes(), group
+
         out1 = tmp_path / "pack1"
         out2 = tmp_path / "pack2"
 
@@ -64,15 +82,21 @@ def main():
             "--blind",
             "--seed", "42",
         ]
+        for unsafe in (cmd1, cmd2 + ["--in-dir", str(out2.parent)]):
+            rejected = subprocess.run(unsafe, cwd=repo_root, capture_output=True)
+            assert rejected.returncode and (stale_dir / "old.wav").read_bytes() == b"RIFF0000WAVE"
+        out1 = tmp_path / "fresh"
+        cmd1[cmd1.index("--out-dir") + 1] = str(out1)
         subprocess.run(cmd1, cwd=str(repo_root), check=True)
         subprocess.run(cmd2, cwd=str(repo_root), check=True)
 
-        assert not stale_dir.exists(), "Stale directory leaked into regenerated pack"
+        assert stale_dir.exists() and not (out1 / "blind/stale_old_signal").exists()
 
         bm1 = json.loads((out1 / "blind_manifest.json").read_text(encoding="utf-8"))
         bm2 = json.loads((out2 / "blind_manifest.json").read_text(encoding="utf-8"))
         ak1 = json.loads((out1 / "answer_key.json").read_text(encoding="utf-8"))
         ak2 = json.loads((out2 / "answer_key.json").read_text(encoding="utf-8"))
+        assert bm1["listening_pack_id"] == ak1["listening_pack_id"]
         assert bm1 == bm2, "blind_manifest.json is not deterministic for seed=42"
         assert ak1 == ak2, "answer_key.json is not deterministic for seed=42"
 
@@ -108,7 +132,7 @@ def main():
             assert any(n.endswith("blind_manifest.json") for n in names)
             assert any(n.endswith("answer_key.json") for n in names)
 
-    print("[PASS] listening_pack_manifest_test (determinism, zero leaks, per-signal permutation, stale cleanup, ZIP)")
+    print("[PASS] listening_pack_manifest_test (determinism, zero leaks, per-signal permutation, safe output, ZIP)")
 
 
 if __name__ == "__main__":

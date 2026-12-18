@@ -136,6 +136,8 @@ void run_validation_and_export(const fs::path* export_dir) {
     std::ofstream clamp_csv;
     if (export_dir) {
         fs::create_directories(*export_dir);
+        for (auto* stream : {&resp_csv, &err_csv, &clamp_csv})
+            stream->exceptions(std::ios::failbit | std::ios::badbit);
         resp_csv.open(*export_dir / "greybox-stage-response.csv");
         err_csv.open(*export_dir / "greybox-stage-errors.csv");
         clamp_csv.open(*export_dir / "clamp-impact.csv");
@@ -315,6 +317,11 @@ void run_validation_and_export(const fs::path* export_dir) {
                 }
             }
         }
+    }
+    if (export_dir) {
+        resp_csv.close();
+        err_csv.close();
+        clamp_csv.close();
     }
 }
 

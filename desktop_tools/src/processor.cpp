@@ -357,6 +357,10 @@ void DesktopUnivibeProcessor::process_in_place(std::vector<float>& left, std::ve
     impl_->metrics = compute_metrics(left, right);
 }
 
+OpticalCalibration DesktopUnivibeProcessor::effective_calibration() const {
+    return impl_->improved->optical_calibration();
+}
+
 AudioMetrics DesktopUnivibeProcessor::last_metrics() const {
     return impl_->metrics;
 }

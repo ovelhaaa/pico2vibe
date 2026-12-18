@@ -631,7 +631,7 @@ int main(int argc, char** argv) {
             const auto agg = eval_grid(cfg.cal, std::begin(kM21Speeds), std::end(kM21Speeds),
                                        std::begin(kM21Depths), std::end(kM21Depths),
                                        cfg.sweep_min, cfg.sweep_max, cfg.sample_rate, false, cfg.seed,
-                                       cfg.cds_power_law, false, &rows);
+                                       cfg.cds_power_law, false, &rows, cfg.lag);
             std::ofstream out(cfg.out_dir / "m21_repro.csv");
             out << "cell,arith_mean,geom_mean,harm_mean,min,max,paper_mean,rel_err\n";
             for (int c = 0; c < 4; ++c) {
@@ -651,7 +651,7 @@ int main(int argc, char** argv) {
             const auto agg_all = eval_grid(cfg.cal, std::begin(kExtendedSpeeds), std::end(kExtendedSpeeds),
                                            all_depths.begin(), all_depths.end(),
                                            cfg.sweep_min, cfg.sweep_max, cfg.sample_rate, cfg.nominal, cfg.seed,
-                                           cfg.cds_power_law, false, &rows);
+                                           cfg.cds_power_law, false, &rows, cfg.lag);
             auto aggregate_rows = [&](bool exclude_zero, bool time_weighted) -> AggregateStats {
                 AggregateStats a{};
                 std::array<double, 4> sum_arith{}, sum_log_arith{}, sum_g{}, wsum{};
@@ -720,7 +720,7 @@ int main(int argc, char** argv) {
                 for (float sp : {0.2f, 1.0f, 7.0f}) {
                     for (float dp : {0.15f, 0.50f, 0.85f, 1.0f}) {
                         run_trajectory(cfg.cal, sp, dp, cfg.sweep_min, cfg.sweep_max, cfg.sample_rate,
-                                       cfg.nominal, cfg.seed, cfg.cds_power_law, &t_csv, "traj");
+                                       cfg.nominal, cfg.seed, cfg.cds_power_law, &t_csv, "traj", cfg.lag);
                     }
                 }
             }
@@ -752,11 +752,11 @@ int main(int argc, char** argv) {
                 const bool use_nom = (c.tolerance <= 0.0f);
                 const auto agg = eval_grid(c, std::begin(kExtendedSpeeds), std::end(kExtendedSpeeds),
                                            nz_depths.begin(), nz_depths.end(),
-                                           smin, smax, cfg.sample_rate, use_nom, 1u, cds != 0, false, nullptr);
+                                           smin, smax, cfg.sample_rate, use_nom, 1u, cds != 0, false, nullptr, cfg.lag);
                 // Probe dynamical diagnostics: 0.2 Hz @ 0.85, 1.0 Hz @ 0.85, 7.0 Hz @ 0.85
-                const auto t_slow = run_trajectory(c, 0.2f, 0.85f, smin, smax, cfg.sample_rate, use_nom, 1u, cds != 0);
-                const auto t_mid = run_trajectory(c, 1.0f, 0.85f, smin, smax, cfg.sample_rate, use_nom, 1u, cds != 0);
-                const auto t_fast = run_trajectory(c, 7.0f, 0.85f, smin, smax, cfg.sample_rate, use_nom, 1u, cds != 0);
+                const auto t_slow = run_trajectory(c, 0.2f, 0.85f, smin, smax, cfg.sample_rate, use_nom, 1u, cds != 0, nullptr, "", cfg.lag);
+                const auto t_mid = run_trajectory(c, 1.0f, 0.85f, smin, smax, cfg.sample_rate, use_nom, 1u, cds != 0, nullptr, "", cfg.lag);
+                const auto t_fast = run_trajectory(c, 7.0f, 0.85f, smin, smax, cfg.sample_rate, use_nom, 1u, cds != 0, nullptr, "", cfg.lag);
                 std::cout << std::setprecision(8);
                 for (int j = 0; j < 4; ++j) {
                     if (j) std::cout << ',';
