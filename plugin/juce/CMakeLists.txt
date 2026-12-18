@@ -18,7 +18,12 @@ juce_generate_juce_header(Pico2VibePlugin)
 target_sources(Pico2VibePlugin
   PRIVATE
     PluginEditor.cpp
-    PluginProcessor.cpp)
+    PluginProcessor.cpp
+    ui/LumniVibeLookAndFeel.cpp
+    ui/OpticalChamberComponent.cpp
+    ui/RackPanelComponent.cpp
+    ui/RotaryControlComponent.cpp
+    ui/StereoMeterComponent.cpp)
 
 target_include_directories(Pico2VibePlugin
   PRIVATE

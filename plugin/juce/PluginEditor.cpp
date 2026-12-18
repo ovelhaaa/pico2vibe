@@ -1,189 +1,84 @@
 #include "PluginEditor.h"
+#include "ui/LumniVibeTheme.h"
 
 namespace {
-constexpr int kDesignWidth = 840;
-constexpr int kDesignHeight = 510;
-constexpr float kDisabledAlpha = 0.38f;
-constexpr size_t kRateSliderIndex = 1;
-constexpr size_t kTempoBpmSliderIndex = 9;
-constexpr size_t kTempoDivisionSliderIndex = 10;
+constexpr const char* kToggleStyleProperty = "lumnivibe.toggleStyle";
 
-struct SliderSpec {
-    const char* id;
-    const char* label;
-    const char* suffix;
-};
-
-constexpr SliderSpec kSliderSpecs[] = {
-    { "depth", "DEPTH", "" },
-    { "lfo_rate_hz", "RATE", " Hz" },
-    { "mix", "MIX", "" },
-    { "feedback", "FEEDBACK", "" },
-    { "input_drive", "DRIVE", "x" },
-    { "stereo_width", "WIDTH", "" },
-    { "tone_tilt", "TONE", "" },
-    { "noise_amount", "NOISE", "" },
-    { "output_gain", "OUTPUT", "x" },
-    { "tempo_bpm", "BPM FALLBACK", " BPM" },
-    { "tempo_division_beats", "BEATS / CYCLE", " beats" }
-};
-
-juce::Colour backgroundColour() { return juce::Colour::fromRGB(12, 12, 10); }
-juce::Colour panelColour() { return juce::Colour::fromRGB(22, 22, 18); }
-juce::Colour edgeColour() { return juce::Colour::fromRGB(59, 54, 39); }
-juce::Colour textColour() { return juce::Colour::fromRGB(219, 213, 190); }
-juce::Colour mutedColour() { return juce::Colour::fromRGB(142, 134, 105); }
-juce::Colour accentColour() { return juce::Colour::fromRGB(86, 167, 132); }
-juce::Colour fieldColour() { return juce::Colour(0xff1c1b17); }
+using lumnivibe::ui::RotaryControlComponent;
+using lumnivibe::ui::ThemeTokens;
+using lumnivibe::ui::colour;
+using lumnivibe::ui::makeFont;
 }  // namespace
 
-// Only the rendering is custom: JUCE retains editing, gestures, keyboard and
-// accessibility semantics for sliders, combo boxes and buttons.
-class Pico2VibeAudioProcessorEditor::InterfaceLookAndFeel final : public juce::LookAndFeel_V4 {
+class Pico2VibeAudioProcessorEditor::ChassisContentComponent final : public juce::Component {
 public:
-    InterfaceLookAndFeel() {
-        setDefaultSansSerifTypefaceName("Segoe UI");
-        setColour(juce::ComboBox::backgroundColourId, juce::Colour(0xff201f1a));
-        setColour(juce::ComboBox::textColourId, textColour());
-        setColour(juce::ComboBox::outlineColourId, edgeColour());
-        setColour(juce::PopupMenu::backgroundColourId, panelColour());
-        setColour(juce::PopupMenu::textColourId, textColour());
-        setColour(juce::PopupMenu::highlightedBackgroundColourId, juce::Colour(0xff31604c));
-        setColour(juce::PopupMenu::highlightedTextColourId, textColour());
-        setColour(juce::TextEditor::backgroundColourId, fieldColour());
-        setColour(juce::TextEditor::textColourId, textColour());
-        setColour(juce::TextEditor::highlightColourId, juce::Colour(0xff31604c));
-        setColour(juce::TextEditor::focusedOutlineColourId, accentColour());
-        setColour(juce::TooltipWindow::backgroundColourId, fieldColour());
-        setColour(juce::TooltipWindow::textColourId, textColour());
-        setColour(juce::TooltipWindow::outlineColourId, edgeColour());
+    ChassisContentComponent() {
+        setInterceptsMouseClicks(false, true);
+        setFocusContainerType(juce::Component::FocusContainerType::keyboardFocusContainer);
+        setAccessible(false);
     }
 
-    void drawRotarySlider(juce::Graphics& g, int x, int y, int width, int height,
-                          float position, float start, float end, juce::Slider& slider) override {
-        const auto centre = juce::Rectangle<float>((float)x, (float)y, (float)width, (float)height).getCentre();
-        constexpr float radius = 25.0f;
-        g.setColour(panelColour());
-        g.fillEllipse(centre.x - 27.0f, centre.y - 27.0f, 54.0f, 54.0f);
-        g.setColour(juce::Colour(0xff363226));
-        g.drawEllipse(centre.x - 27.0f, centre.y - 27.0f, 54.0f, 54.0f, 4.0f);
-        const float angle = start + position * (end - start);
-        juce::Path arc;
-        arc.addCentredArc(centre.x, centre.y, radius, radius, 0.0f, start, angle, true);
-        g.setColour(accentColour());
-        g.strokePath(arc, juce::PathStrokeType(4.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-        juce::Path needle;
-        needle.startNewSubPath(centre);
-        needle.lineTo(centre.getPointOnCircumference(20.0f, angle));
-        g.strokePath(needle, juce::PathStrokeType(3.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-        if (slider.isEnabled() && slider.hasKeyboardFocus(true)) {
-            g.setColour(textColour());
-            g.drawEllipse(centre.x - 31.0f, centre.y - 31.0f, 62.0f, 62.0f, 1.0f);
+    void paint(juce::Graphics& g) override {
+        const auto bounds = getLocalBounds().toFloat();
+
+        // Off-white painted metal rack chassis.
+        juce::ColourGradient chassisGrad(colour(ThemeTokens::kChassisTop), 0.0f, 0.0f,
+                                         colour(ThemeTokens::kChassisBottom), 0.0f, bounds.getBottom(),
+                                         false);
+        g.setGradientFill(chassisGrad);
+        g.fillRect(bounds);
+
+        // Subtle machined top specular chamfer and bottom shadow edge.
+        g.setColour(colour(ThemeTokens::kChassisHighlight));
+        g.fillRect(0.0f, 0.0f, bounds.getWidth(), 1.5f);
+        g.setColour(colour(ThemeTokens::kChassisShadow));
+        g.fillRect(0.0f, bounds.getBottom() - 2.0f, bounds.getWidth(), 2.0f);
+
+        // Header horizontal groove separator.
+        const float headerY = static_cast<float>(ThemeTokens::kHeaderHeight);
+        g.setColour(colour(ThemeTokens::kHeaderGrooveDark));
+        g.fillRect(0.0f, headerY - 1.0f, bounds.getWidth(), 1.0f);
+        g.setColour(colour(ThemeTokens::kChassisHighlight));
+        g.fillRect(0.0f, headerY, bounds.getWidth(), 1.0f);
+
+        // Subtle vertical header section dividers.
+        g.setColour(colour(ThemeTokens::kHeaderDivider));
+        for (const float divX : { 268.0f, 560.0f, 762.0f, 890.0f }) {
+            g.fillRect(divX, 11.0f, 1.0f, 38.0f);
         }
+
+        // Vertically centered LumniVibe brand logo (without "Optical Modulation" subtitle).
+        lumnivibe::ui::drawLumniVibeLogo(g, juce::Rectangle<float>(16.0f, 8.0f, 244.0f, 44.0f));
+
+        // Recessed non-interactive footer badge reserved for UI-4 Optical Lab.
+        const juce::Rectangle<float> labRect(385.0f, 453.0f, 230.0f, 22.0f);
+        g.setColour(colour(0xFFDDD7C9u));
+        g.fillRoundedRectangle(labRect, 4.0f);
+        g.setColour(colour(0xFFBDB6A7u));
+        g.drawRoundedRectangle(labRect, 4.0f, 1.0f);
     }
 
-    juce::Slider::SliderLayout getSliderLayout(juce::Slider& slider) override {
-        juce::Slider::SliderLayout layout;
-        layout.sliderBounds = { 0, 0, slider.getWidth(), 56 };
-        layout.textBoxBounds = { (slider.getWidth() - 78) / 2, 58, 78, 18 };
-        return layout;
-    }
-
-    juce::Label* createSliderTextBox(juce::Slider& slider) override {
-        auto* label = juce::LookAndFeel_V4::createSliderTextBox(slider);
-        label->setFont(juce::Font(11.0f));
-        label->setTitle(slider.getTitle() + " value");
-        return label;
-    }
-
-    void drawLabel(juce::Graphics& g, juce::Label& label) override {
-        // Disabled controls use component alpha once, including their text fields.
-        g.setColour(label.findColour(juce::Label::backgroundColourId));
-        g.fillRoundedRectangle(label.getLocalBounds().toFloat(), 2.0f);
-        if (!label.isBeingEdited()) {
-            g.setColour(label.findColour(juce::Label::textColourId));
-            g.setFont(label.getFont());
-            g.drawFittedText(label.getText(), label.getBorderSize().subtractedFrom(label.getLocalBounds()),
-                             label.getJustificationType(), 1);
-        }
-    }
-
-    juce::Font getComboBoxFont(juce::ComboBox&) override { return juce::Font(12.0f); }
-    void positionComboBoxText(juce::ComboBox& box, juce::Label& label) override {
-        label.setBounds(8, 0, box.getWidth() - 28, box.getHeight());
-        label.setFont(getComboBoxFont(box));
-    }
-    void drawComboBox(juce::Graphics& g, int width, int height, bool,
-                      int, int, int, int, juce::ComboBox& box) override {
-        auto bounds = juce::Rectangle<float>(0.5f, 0.5f, (float)width - 1.0f, (float)height - 1.0f);
-        g.setColour(box.findColour(juce::ComboBox::backgroundColourId));
-        g.fillRoundedRectangle(bounds, 2.0f);
-        g.setColour(box.hasKeyboardFocus(true) ? accentColour() : edgeColour());
-        g.drawRoundedRectangle(bounds, 2.0f, 1.0f);
-        juce::Path arrow;
-        const float left = (float)width - 24.0f;
-        const float top = (float)height * 0.5f - 3.0f;
-        arrow.startNewSubPath(left, top);
-        arrow.lineTo(left + 5.0f, top + 5.0f);
-        arrow.lineTo(left + 10.0f, top);
-        g.setColour(mutedColour());
-        g.strokePath(arrow, juce::PathStrokeType(1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-    }
-
-    void drawButtonBackground(juce::Graphics& g, juce::Button& button, const juce::Colour& colour,
-                              bool highlighted, bool down) override {
-        const auto bounds = button.getLocalBounds().toFloat().reduced(0.5f);
-        g.setColour(down ? colour.brighter(0.15f) : highlighted ? colour.brighter(0.07f) : colour);
-        g.fillRoundedRectangle(bounds, 2.0f);
-        g.setColour(button.hasKeyboardFocus(true) ? accentColour() : edgeColour());
-        g.drawRoundedRectangle(bounds, 2.0f, 1.0f);
-    }
-    void drawButtonText(juce::Graphics& g, juce::TextButton& button, bool, bool) override {
-        g.setColour(button.findColour(button.getToggleState() ? juce::TextButton::textColourOnId
-                                                              : juce::TextButton::textColourOffId));
-        g.setFont(juce::Font(11.0f, juce::Font::bold));
-        g.drawText(button.getButtonText(), button.getLocalBounds().reduced(3), juce::Justification::centred);
-    }
-    void drawToggleButton(juce::Graphics& g, juce::ToggleButton& button, bool, bool) override {
-        const auto box = juce::Rectangle<float>(0.5f, 6.5f, 15.0f, 15.0f);
-        g.setColour(fieldColour());
-        g.fillRoundedRectangle(box, 2.0f);
-        g.setColour(button.hasKeyboardFocus(true) ? accentColour() : edgeColour());
-        g.drawRoundedRectangle(box, 2.0f, 1.0f);
-        if (button.getToggleState()) {
-            juce::Path tick;
-            tick.startNewSubPath(4.0f, 14.0f);
-            tick.lineTo(8.0f, 18.0f);
-            tick.lineTo(14.0f, 10.0f);
-            g.setColour(button.isEnabled() ? accentColour() : edgeColour());
-            g.strokePath(tick, juce::PathStrokeType(2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-        }
-        g.setColour(mutedColour());
-        g.setFont(juce::Font(11.0f, juce::Font::bold));
-        g.drawText(button.getButtonText(), button.getLocalBounds().withTrimmedLeft(24), juce::Justification::centredLeft);
-    }
+private:
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ChassisContentComponent)
 };
 
 Pico2VibeAudioProcessorEditor::Pico2VibeAudioProcessorEditor(Pico2VibeAudioProcessor& owner)
-    : AudioProcessorEditor(&owner), audioProcessor(owner),
-      interfaceLookAndFeel(std::make_unique<InterfaceLookAndFeel>()) {
-    setLookAndFeel(interfaceLookAndFeel.get());
-    setTitle("pico2vibe optical phase chorus / vibrato");
-    addAndMakeVisible(content);
-    content.setFocusContainerType(juce::Component::FocusContainerType::keyboardFocusContainer);
+    : AudioProcessorEditor(&owner),
+      audioProcessor(owner),
+      lookAndFeel(std::make_unique<lumnivibe::ui::LumniVibeLookAndFeel>()),
+      content(std::make_unique<ChassisContentComponent>()) {
+    setLookAndFeel(lookAndFeel.get());
+    setTitle("LumniVibe optical phase chorus / vibrato");
+    addAndMakeVisible(*content);
 
-    titleLabel.setText("pico2vibe", juce::dontSendNotification);
-    titleLabel.setJustificationType(juce::Justification::centredLeft);
-    titleLabel.setColour(juce::Label::textColourId, accentColour());
-    titleLabel.setFont(juce::Font(25.0f, juce::Font::bold));
-    content.addAndMakeVisible(titleLabel);
+    // Header micro-labels.
+    configureHeaderLabel(presetHeaderLabel, "PRESET");
+    configureHeaderLabel(voicingHeaderLabel, "VOICING");
+    configureHeaderLabel(qualityHeaderLabel, "QUALITY");
+    configureHeaderLabel(bypassHeaderLabel, "BYPASS");
+    bypassHeaderLabel.setJustificationType(juce::Justification::centred);
 
-    subtitleLabel.setText("optical phase chorus / vibrato", juce::dontSendNotification);
-    subtitleLabel.setJustificationType(juce::Justification::centredLeft);
-    subtitleLabel.setColour(juce::Label::textColourId, mutedColour());
-    subtitleLabel.setFont(juce::Font(13.0f));
-    content.addAndMakeVisible(subtitleLabel);
-
+    // Factory preset selector + A/B comparison slots.
     presetBox.addItemList(Pico2VibeAudioProcessor::factoryPresetNames(), 1);
     presetBox.addItem("Custom", Pico2VibeAudioProcessor::customProgramIndex() + 1);
     presetBox.setSelectedItemIndex(audioProcessor.getCurrentProgram(), juce::dontSendNotification);
@@ -191,126 +86,186 @@ Pico2VibeAudioProcessorEditor::Pico2VibeAudioProcessorEditor(Pico2VibeAudioProce
         const int selected = presetBox.getSelectedItemIndex();
         if (selected >= 0) audioProcessor.selectProgramFromEditor(selected);
     };
-    content.addAndMakeVisible(presetBox);
-
-    for (auto* button : { &comparisonAButton, &comparisonBButton }) {
-        button->setClickingTogglesState(false);
-        button->setColour(juce::TextButton::buttonColourId, juce::Colour::fromRGB(32, 31, 26));
-        button->setColour(juce::TextButton::buttonOnColourId, juce::Colour(0xff31604c));
-        button->setColour(juce::TextButton::textColourOffId, mutedColour());
-        button->setColour(juce::TextButton::textColourOnId, textColour());
-        content.addAndMakeVisible(button);
-    }
-    comparisonAButton.setTooltip("Recall comparison slot A");
-    comparisonBButton.setTooltip("Recall comparison slot B");
-    comparisonAButton.onClick = [this] { audioProcessor.selectComparisonSlot(0); };
-    comparisonBButton.onClick = [this] { audioProcessor.selectComparisonSlot(1); };
-
-    voicingBox.addItemList(Pico2VibeAudioProcessor::voicingChoices(), 1);
-    content.addAndMakeVisible(voicingBox);
-    voicingAttachment = std::make_unique<ComboAttachment>(audioProcessor.parameters, "voicing", voicingBox);
-
-    qualityBox.addItemList(Pico2VibeAudioProcessor::qualityChoices(), 1);
-    content.addAndMakeVisible(qualityBox);
-    qualityAttachment = std::make_unique<ComboAttachment>(audioProcessor.parameters, "quality", qualityBox);
-
-    tempoSyncButton.setButtonText("SYNC");
-    tempoSyncButton.setClickingTogglesState(true);
-    tempoSyncButton.setTooltip("Use the DAW tempo when available");
-    tempoSyncButton.setColour(juce::TextButton::buttonColourId, juce::Colour::fromRGB(32, 31, 26));
-    tempoSyncButton.setColour(juce::TextButton::buttonOnColourId, juce::Colour(0xff31604c));
-    tempoSyncButton.setColour(juce::TextButton::textColourOffId, mutedColour());
-    tempoSyncButton.setColour(juce::TextButton::textColourOnId, textColour());
-    content.addAndMakeVisible(tempoSyncButton);
-    tempoSyncAttachment = std::make_unique<ButtonAttachment>(audioProcessor.parameters, "tempo_sync", tempoSyncButton);
-
-    phaseLockButton.setButtonText("PHASE LOCK");
-    phaseLockButton.setTooltip("Align the LFO cycle to the DAW timeline");
-    phaseLockButton.setColour(juce::ToggleButton::textColourId, mutedColour());
-    phaseLockButton.setColour(juce::ToggleButton::tickColourId, accentColour());
-    phaseLockButton.setColour(juce::ToggleButton::tickDisabledColourId, edgeColour());
-    content.addAndMakeVisible(phaseLockButton);
-    phaseLockAttachment = std::make_unique<ButtonAttachment>(audioProcessor.parameters, "phase_lock", phaseLockButton);
-
-    bypassButton.setButtonText("BYPASS");
-    bypassButton.setClickingTogglesState(true);
-    bypassButton.setColour(juce::TextButton::buttonColourId, juce::Colour::fromRGB(32, 31, 26));
-    bypassButton.setColour(juce::TextButton::buttonOnColourId, juce::Colour::fromRGB(64, 31, 28));
-    bypassButton.setColour(juce::TextButton::textColourOffId, mutedColour());
-    bypassButton.setColour(juce::TextButton::textColourOnId, juce::Colour::fromRGB(236, 112, 93));
-    content.addAndMakeVisible(bypassButton);
-    bypassAttachment = std::make_unique<ButtonAttachment>(audioProcessor.parameters, "bypass", bypassButton);
-
-    for (size_t i = 0; i < sliders.size(); ++i) {
-        sliders[i].setTitle(kSliderSpecs[i].label);
-        configureSlider(sliders[i], kSliderSpecs[i].suffix);
-        configureLabel(sliderLabels[i], kSliderSpecs[i].label);
-        content.addAndMakeVisible(sliders[i]);
-        content.addAndMakeVisible(sliderLabels[i]);
-        sliderAttachments[i] = std::make_unique<SliderAttachment>(audioProcessor.parameters, kSliderSpecs[i].id, sliders[i]);
-    }
-
-    int focusOrder = 1;
-    for (auto* component : std::initializer_list<juce::Component*> {
-             &presetBox, &comparisonAButton, &comparisonBButton, &voicingBox,
-             &qualityBox, &tempoSyncButton, &bypassButton }) {
-        component->setWantsKeyboardFocus(true);
-        component->setExplicitFocusOrder(focusOrder++);
-    }
     presetBox.setTitle("Factory preset");
     presetBox.setComponentID("preset");
     presetBox.setTooltip("Recall a factory preset; sound edits select Custom");
+    presetBox.setWantsKeyboardFocus(true);
+    presetBox.setExplicitFocusOrder(1);
+    content->addAndMakeVisible(presetBox);
+
+    for (auto* button : { &comparisonAButton, &comparisonBButton }) {
+        button->setClickingTogglesState(false);
+        button->setColour(juce::TextButton::buttonColourId, colour(0xFF282826u));
+        button->setColour(juce::TextButton::buttonOnColourId, colour(ThemeTokens::kAccent));
+        button->setColour(juce::TextButton::textColourOffId, colour(ThemeTokens::kTextSecondary));
+        button->setColour(juce::TextButton::textColourOnId, colour(0xFF1A1917u));
+        button->setWantsKeyboardFocus(true);
+        content->addAndMakeVisible(button);
+    }
+    comparisonAButton.setTitle("Comparison slot A");
+    comparisonAButton.setComponentID("comparison_a");
+    comparisonAButton.setTooltip("Recall comparison slot A");
+    comparisonAButton.setExplicitFocusOrder(2);
+    comparisonAButton.onClick = [this] { audioProcessor.selectComparisonSlot(0); };
+
+    comparisonBButton.setTitle("Comparison slot B");
+    comparisonBButton.setComponentID("comparison_b");
+    comparisonBButton.setTooltip("Recall comparison slot B");
+    comparisonBButton.setExplicitFocusOrder(3);
+    comparisonBButton.onClick = [this] { audioProcessor.selectComparisonSlot(1); };
+
+    // Voicing & Quality selectors.
+    voicingBox.addItemList(Pico2VibeAudioProcessor::voicingChoices(), 1);
     voicingBox.setTitle("Voicing");
     voicingBox.setComponentID("voicing");
     voicingBox.setTooltip("Optical circuit voicing");
+    voicingBox.setWantsKeyboardFocus(true);
+    voicingBox.setExplicitFocusOrder(4);
+    content->addAndMakeVisible(voicingBox);
+    voicingAttachment = std::make_unique<ComboAttachment>(audioProcessor.parameters, "voicing", voicingBox);
+
+    qualityBox.addItemList(Pico2VibeAudioProcessor::qualityChoices(), 1);
     qualityBox.setTitle("Quality");
     qualityBox.setComponentID("quality");
     qualityBox.setTooltip("Processing quality: Eco, Standard or High");
-    comparisonAButton.setTitle("Comparison slot A");
-    comparisonAButton.setComponentID("comparison_a");
-    comparisonBButton.setTitle("Comparison slot B");
-    comparisonBButton.setComponentID("comparison_b");
-    tempoSyncButton.setTitle("Tempo sync");
-    tempoSyncButton.setComponentID("tempo_sync");
+    qualityBox.setWantsKeyboardFocus(true);
+    qualityBox.setExplicitFocusOrder(5);
+    content->addAndMakeVisible(qualityBox);
+    qualityAttachment = std::make_unique<ComboAttachment>(audioProcessor.parameters, "quality", qualityBox);
+
+    // Header Bypass toggle switch.
+    bypassButton.setButtonText("");
+    bypassButton.getProperties().set(kToggleStyleProperty, "bypass");
     bypassButton.setTitle("Bypass");
     bypassButton.setComponentID("bypass");
     bypassButton.setTooltip("Bypass the effect");
-    for (size_t i = 0; i < sliders.size(); ++i) {
-        auto& slider = sliders[i];
-        slider.setComponentID(kSliderSpecs[i].id);
-        slider.setName(kSliderSpecs[i].label);
-        slider.setTitle(kSliderSpecs[i].label);
-        slider.setDescription("Drag or use arrow keys; edit the value directly; double-click to reset");
-        slider.setTooltip(kSliderSpecs[i].label + juce::String(" - double-click to reset to default"));
-        slider.setWantsKeyboardFocus(true);
-        slider.setExplicitFocusOrder(focusOrder++);
-        slider.setNumDecimalPlacesToDisplay(i == kTempoBpmSliderIndex ? 0 : 2);
-        // The attachment supplies parameter formatting; use the mockup's compact
-        // precision here while retaining its range, parsing and host gestures.
-        slider.textFromValueFunction = [decimals = i == kTempoBpmSliderIndex ? 0 : 2](double value) {
-            return juce::String(value, decimals);
-        };
-        slider.updateText();
-        if (auto* parameter = audioProcessor.parameters.getParameter(kSliderSpecs[i].id))
-            slider.setDoubleClickReturnValue(true, parameter->convertFrom0to1(parameter->getDefaultValue()));
-        sliderLabels[i].setAccessible(false);
+    bypassButton.setWantsKeyboardFocus(true);
+    bypassButton.setExplicitFocusOrder(6);
+    content->addAndMakeVisible(bypassButton);
+    bypassAttachment = std::make_unique<ButtonAttachment>(audioProcessor.parameters, "bypass", bypassButton);
+
+    // Rack panels.
+    content->addAndMakeVisible(modulationPanel);
+    content->addAndMakeVisible(opticalChamberPanel);
+    content->addAndMakeVisible(characterPanel);
+    tempoPanel.setVerticalDividers(122, 244);
+    content->addAndMakeVisible(tempoPanel);
+    outputPanel.setVerticalDividers(192);
+    content->addAndMakeVisible(outputPanel);
+
+    // Optical Chamber (static placeholder in UI-1; prepared for UI-2/UI-3).
+    opticalChamberPanel.addAndMakeVisible(opticalChamber);
+
+    // Modulation 2x2 controls (Rate, Depth, Mix, Feedback).
+    rateControl = std::make_unique<RotaryControlComponent>(
+        audioProcessor.parameters,
+        RotaryControlComponent::Config { "lfo_rate_hz", "RATE", " Hz", 2, 84, 7 });
+    depthControl = std::make_unique<RotaryControlComponent>(
+        audioProcessor.parameters,
+        RotaryControlComponent::Config { "depth", "DEPTH", "", 2, 84, 8 });
+    mixControl = std::make_unique<RotaryControlComponent>(
+        audioProcessor.parameters,
+        RotaryControlComponent::Config { "mix", "MIX", "", 2, 84, 9 });
+    feedbackControl = std::make_unique<RotaryControlComponent>(
+        audioProcessor.parameters,
+        RotaryControlComponent::Config { "feedback", "FEEDBACK", "", 2, 84, 10 });
+    for (auto* ctrl : { rateControl.get(), depthControl.get(), mixControl.get(), feedbackControl.get() }) {
+        modulationPanel.addAndMakeVisible(*ctrl);
     }
+
+    // Character 2x2 controls (Drive, Tone, Width, Noise).
+    driveControl = std::make_unique<RotaryControlComponent>(
+        audioProcessor.parameters,
+        RotaryControlComponent::Config { "input_drive", "DRIVE", "x", 2, 84, 11 });
+    toneControl = std::make_unique<RotaryControlComponent>(
+        audioProcessor.parameters,
+        RotaryControlComponent::Config { "tone_tilt", "TONE", "", 2, 84, 12 });
+    widthControl = std::make_unique<RotaryControlComponent>(
+        audioProcessor.parameters,
+        RotaryControlComponent::Config { "stereo_width", "WIDTH", "", 2, 84, 13 });
+    noiseControl = std::make_unique<RotaryControlComponent>(
+        audioProcessor.parameters,
+        RotaryControlComponent::Config { "noise_amount", "NOISE", "", 2, 84, 14 });
+    for (auto* ctrl : { driveControl.get(), toneControl.get(), widthControl.get(), noiseControl.get() }) {
+        characterPanel.addAndMakeVisible(*ctrl);
+    }
+
+    // Tempo module controls.
+    tempoSyncButton.setButtonText("SYNC");
+    tempoSyncButton.setClickingTogglesState(true);
+    tempoSyncButton.setTitle("Tempo sync");
+    tempoSyncButton.setComponentID("tempo_sync");
+    tempoSyncButton.setTooltip("Use the DAW tempo when available");
+    tempoSyncButton.setColour(juce::TextButton::buttonColourId, colour(0xFF282826u));
+    tempoSyncButton.setColour(juce::TextButton::buttonOnColourId, colour(ThemeTokens::kAccent));
+    tempoSyncButton.setColour(juce::TextButton::textColourOffId, colour(ThemeTokens::kTextOnDark));
+    tempoSyncButton.setColour(juce::TextButton::textColourOnId, colour(0xFF1A1917u));
+    tempoSyncButton.setWantsKeyboardFocus(true);
+    tempoSyncButton.setExplicitFocusOrder(15);
+    tempoPanel.addAndMakeVisible(tempoSyncButton);
+    tempoSyncAttachment = std::make_unique<ButtonAttachment>(audioProcessor.parameters, "tempo_sync", tempoSyncButton);
+
+    tempoModeLabel.setText("MANUAL Hz", juce::dontSendNotification);
+    tempoModeLabel.setJustificationType(juce::Justification::centred);
+    tempoModeLabel.setColour(juce::Label::textColourId, colour(ThemeTokens::kTextSecondary));
+    tempoModeLabel.setFont(makeFont(9.5f, true));
+    tempoModeLabel.setAccessible(false);
+    tempoPanel.addAndMakeVisible(tempoModeLabel);
+
+    phaseLockButton.setButtonText("PHASE\nLOCK");
+    phaseLockButton.getProperties().set(kToggleStyleProperty, "phase_lock");
     phaseLockButton.setTitle("Transport phase lock");
     phaseLockButton.setComponentID("phase_lock");
+    phaseLockButton.setTooltip("Align the LFO cycle to the DAW timeline");
     phaseLockButton.setWantsKeyboardFocus(true);
-    phaseLockButton.setExplicitFocusOrder(focusOrder);
-    for (auto* label : { &meterLeftLabel, &meterRightLabel }) {
-        configureLabel(*label, "");
-        label->setJustificationType(juce::Justification::centredLeft);
-        content.addAndMakeVisible(label);
-    }
-    meterLeftLabel.setTitle("Left output peak");
-    meterRightLabel.setTitle("Right output peak");
+    phaseLockButton.setExplicitFocusOrder(16);
+    tempoPanel.addAndMakeVisible(phaseLockButton);
+    phaseLockAttachment = std::make_unique<ButtonAttachment>(audioProcessor.parameters, "phase_lock", phaseLockButton);
+
+    tempoBpmControl = std::make_unique<RotaryControlComponent>(
+        audioProcessor.parameters,
+        RotaryControlComponent::Config { "tempo_bpm", "BPM FALLBACK", " BPM", 0, 86, 17 });
+    tempoDivisionControl = std::make_unique<RotaryControlComponent>(
+        audioProcessor.parameters,
+        RotaryControlComponent::Config { "tempo_division_beats", "BEATS / CYCLE", " beats", 2, 90, 18 });
+    tempoPanel.addAndMakeVisible(*tempoBpmControl);
+    tempoPanel.addAndMakeVisible(*tempoDivisionControl);
+
+    // Output module controls & segmented stereo peak meters.
+    outputGainControl = std::make_unique<RotaryControlComponent>(
+        audioProcessor.parameters,
+        RotaryControlComponent::Config {
+            "output_gain", "OUTPUT", "x", 2, 82, 19,
+            RotaryControlComponent::LayoutMode::LeftLabel
+        });
+    outputPanel.addAndMakeVisible(*outputGainControl);
+    outputPanel.addAndMakeVisible(stereoMeter);
+
+    // Discreet non-interactive Optical Lab badge (explicitly indicates future availability).
+    opticalLabBadge.setText(juce::String::fromUTF8("OPTICAL LAB  \xC2\xB7  COMING SOON"), juce::dontSendNotification);
+    opticalLabBadge.setJustificationType(juce::Justification::centred);
+    opticalLabBadge.setColour(juce::Label::textColourId, colour(0xFF6E695Fu));
+    opticalLabBadge.setFont(makeFont(9.5f, true).withExtraKerningFactor(0.06f));
+    opticalLabBadge.setTitle("Optical Lab (Coming Soon)");
+    opticalLabBadge.setDescription("Optical Lab is planned for a future update and is not yet available.");
+    opticalLabBadge.setTooltip("Optical Lab (advanced optical inspection) is planned for a future update.");
+    opticalLabBadge.setWantsKeyboardFocus(false);
+    opticalLabBadge.setInterceptsMouseClicks(true, false);
+    content->addAndMakeVisible(opticalLabBadge);
+
+    // Ensure every child slider/combo/button rebuilds its internal LookAndFeel widgets (e.g. pill text boxes).
+    sendLookAndFeelChange();
+
     setResizable(true, true);
-    setResizeLimits(kDesignWidth, kDesignHeight, kDesignWidth * 2, kDesignHeight * 2);
-    getConstrainer()->setFixedAspectRatio((double)kDesignWidth / kDesignHeight);
-    setSize(kDesignWidth, kDesignHeight);
-    timerCallback(); // Correct disabled and A/B states before the first paint.
+    setResizeLimits(ThemeTokens::kDesignWidth,
+                    ThemeTokens::kDesignHeight,
+                    ThemeTokens::kDesignWidth * 2,
+                    ThemeTokens::kDesignHeight * 2);
+    getConstrainer()->setFixedAspectRatio(
+        static_cast<double>(ThemeTokens::kDesignWidth) / ThemeTokens::kDesignHeight);
+    setSize(ThemeTokens::kDesignWidth, ThemeTokens::kDesignHeight);
+
+    timerCallback();  // Sync disabled, A/B, and bypass visual states before first paint.
     startTimerHz(30);
 }
 
@@ -319,123 +274,160 @@ Pico2VibeAudioProcessorEditor::~Pico2VibeAudioProcessorEditor() {
     setLookAndFeel(nullptr);
 }
 
+void Pico2VibeAudioProcessorEditor::configureHeaderLabel(juce::Label& label, const juce::String& text) {
+    label.setText(text, juce::dontSendNotification);
+    label.setJustificationType(juce::Justification::centredLeft);
+    label.setColour(juce::Label::textColourId, colour(ThemeTokens::kTextOnLight));
+    label.setFont(makeFont(9.5f, true).withExtraKerningFactor(0.08f));
+    label.setAccessible(false);
+    content->addAndMakeVisible(label);
+}
+
 void Pico2VibeAudioProcessorEditor::paint(juce::Graphics& g) {
-    g.fillAll(backgroundColour());
-    g.addTransform(layoutTransform);
-    const juce::Rectangle<float> panel(10.5f, 10.5f, 819.0f, 489.0f);
-    g.setColour(panelColour());
-    g.fillRoundedRectangle(panel, 8.0f);
-    g.setColour(edgeColour());
-    g.drawRoundedRectangle(panel, 8.0f, 1.0f);
-    g.setColour(juce::Colour(0xff26241d));
-    g.fillRect(22, 104, 796, 1);
-    drawMeter(g, { 22, 458, 796, 12 }, meterLeft, "L");
-    drawMeter(g, { 22, 475, 796, 12 }, meterRight, "R");
+    g.fillAll(colour(ThemeTokens::kLetterboxBg));
 }
 
 void Pico2VibeAudioProcessorEditor::resized() {
-    // Also fit safely if a host supplies a size outside the aspect-ratio constraint.
-    const float scale = juce::jmin((float)getWidth() / kDesignWidth, (float)getHeight() / kDesignHeight);
+    const float w = static_cast<float>(getWidth());
+    const float h = static_cast<float>(getHeight());
+    const float dw = static_cast<float>(ThemeTokens::kDesignWidth);
+    const float dh = static_cast<float>(ThemeTokens::kDesignHeight);
+
+    // Fit proportionally and center cleanly even if host ignores aspect ratio constraints.
+    const float scale = juce::jmin(w / dw, h / dh);
     layoutTransform = juce::AffineTransform::scale(scale).translated(
-        ((float)getWidth() - kDesignWidth * scale) * 0.5f,
-        ((float)getHeight() - kDesignHeight * scale) * 0.5f);
-    content.setBounds(0, 0, kDesignWidth, kDesignHeight);
-    content.setTransform(layoutTransform);
-    titleLabel.setBounds(17, 22, 275, 34);
-    subtitleLabel.setBounds(17, 56, 275, 24);
-    presetBox.setBounds(298, 22, 438, 30);
-    comparisonAButton.setBounds(744, 22, 34, 30);
-    comparisonBButton.setBounds(784, 22, 34, 30);
-    voicingBox.setBounds(298, 60, 130, 40);
-    qualityBox.setBounds(436, 60, 122, 40);
-    tempoSyncButton.setBounds(566, 60, 122, 30);
-    bypassButton.setBounds(696, 60, 122, 30);
-    for (size_t i = 0; i < sliders.size(); ++i) {
-        const int x = 30 + (int)(i % 4) * 199;
-        const int y = 138 + (int)(i / 4) * 103;
-        sliderLabels[i].setBounds(x, y, 183, 18);
-        sliders[i].setBounds(x, y + 18, 183, 76);
-    }
-    phaseLockButton.setBounds(648, 369, 140, 28);
-    // Invisible text alternatives supplement the painted stereo meters.
-    meterLeftLabel.setBounds(22, 458, 18, 12);
-    meterRightLabel.setBounds(22, 475, 18, 12);
-}
+        (w - dw * scale) * 0.5f,
+        (h - dh * scale) * 0.5f);
 
-void Pico2VibeAudioProcessorEditor::configureSlider(juce::Slider& slider, const juce::String& suffix) {
-    slider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
-    slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 78, 18);
-    slider.setTextValueSuffix(suffix);
-    slider.setRotaryParameters(juce::MathConstants<float>::pi * 1.25f,
-                               juce::MathConstants<float>::pi * 2.75f, true);
-    slider.setColour(juce::Slider::textBoxBackgroundColourId, fieldColour());
-    slider.setColour(juce::Slider::rotarySliderFillColourId, accentColour());
-    slider.setColour(juce::Slider::rotarySliderOutlineColourId, juce::Colour::fromRGB(54, 50, 38));
-    slider.setColour(juce::Slider::thumbColourId, accentColour());
-    slider.setColour(juce::Slider::textBoxTextColourId, textColour());
-    slider.setColour(juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
-}
+    content->setBounds(0, 0, ThemeTokens::kDesignWidth, ThemeTokens::kDesignHeight);
+    content->setTransform(layoutTransform);
 
-void Pico2VibeAudioProcessorEditor::configureLabel(juce::Label& label, const juce::String& text) {
-    label.setText(text, juce::dontSendNotification);
-    label.setJustificationType(juce::Justification::centred);
-    label.setColour(juce::Label::textColourId, mutedColour());
-    label.setFont(juce::Font(11.0f, juce::Font::bold));
-}
+    // Header controls (y = 0..60).
+    presetHeaderLabel.setBounds(278, 7, 192, 13);
+    presetBox.setBounds(278, 22, 192, 28);
+    comparisonAButton.setBounds(480, 22, 32, 28);
+    comparisonBButton.setBounds(518, 22, 32, 28);
 
-void Pico2VibeAudioProcessorEditor::drawMeter(juce::Graphics& g, juce::Rectangle<int> bounds, float value, const juce::String& label) {
-    const auto labelArea = bounds.removeFromLeft(18);
-    g.setColour(mutedColour());
-    g.setFont(juce::Font(11.0f));
-    g.drawText(label, labelArea, juce::Justification::centredLeft);
+    voicingHeaderLabel.setBounds(570, 7, 182, 13);
+    voicingBox.setBounds(570, 22, 182, 28);
 
-    auto meterBounds = bounds.reduced(0, 2);
-    g.setColour(juce::Colour::fromRGB(28, 27, 23));
-    g.fillRect(meterBounds);
-    const auto inner = meterBounds.reduced(1);
-    const int fillWidth = juce::roundToInt((float)inner.getWidth() * juce::jlimit(0.0f, 1.0f, value));
-    g.setColour(accentColour());
-    g.fillRect(inner.withWidth(fillWidth));
-    g.setColour(edgeColour());
-    g.drawRect(meterBounds);
+    qualityHeaderLabel.setBounds(772, 7, 108, 13);
+    qualityBox.setBounds(772, 22, 108, 28);
+
+    bypassHeaderLabel.setBounds(900, 7, 84, 13);
+    bypassButton.setBounds(900, 20, 84, 32);
+
+    // Middle row rack panels (y = 68..324, h = 256).
+    modulationPanel.setBounds(16, 68, 272, 256);
+    opticalChamberPanel.setBounds(300, 68, 400, 256);
+    characterPanel.setBounds(712, 68, 272, 256);
+
+    opticalChamber.setBounds(opticalChamberPanel.getContentBounds());
+
+    auto layoutGrid2x2 = [](const juce::Rectangle<int>& area,
+                            RotaryControlComponent& topLeft,
+                            RotaryControlComponent& topRight,
+                            RotaryControlComponent& bottomLeft,
+                            RotaryControlComponent& bottomRight) {
+        constexpr int colGap = 8;
+        constexpr int rowGap = 6;
+        const int cellW = (area.getWidth() - colGap) / 2;
+        const int cellH = (area.getHeight() - rowGap) / 2;
+        topLeft.setBounds(area.getX(), area.getY(), cellW, cellH);
+        topRight.setBounds(area.getX() + cellW + colGap, area.getY(), cellW, cellH);
+        bottomLeft.setBounds(area.getX(), area.getY() + cellH + rowGap, cellW, cellH);
+        bottomRight.setBounds(area.getX() + cellW + colGap, area.getY() + cellH + rowGap, cellW, cellH);
+    };
+
+    layoutGrid2x2(modulationPanel.getContentBounds(),
+                  *rateControl, *depthControl, *mixControl, *feedbackControl);
+    layoutGrid2x2(characterPanel.getContentBounds(),
+                  *driveControl, *toneControl, *widthControl, *noiseControl);
+
+    // Bottom row rack panels (y = 334..448, h = 114).
+    tempoPanel.setBounds(16, 334, 478, 114);
+    outputPanel.setBounds(506, 334, 478, 114);
+
+    tempoSyncButton.setBounds(16, 34, 98, 34);
+    tempoModeLabel.setBounds(14, 73, 102, 14);
+    phaseLockButton.setBounds(132, 28, 104, 76);
+    tempoBpmControl->setBounds(252, 26, 102, 82);
+    tempoDivisionControl->setBounds(360, 26, 106, 82);
+
+    outputGainControl->setBounds(14, 25, 170, 84);
+    stereoMeter.setBounds(202, 28, 262, 76);
+
+    // Discreet footer Optical Lab badge (y = 448..480).
+    opticalLabBadge.setBounds(385, 453, 230, 22);
 }
 
 void Pico2VibeAudioProcessorEditor::timerCallback() {
-    const float decay = 0.82f;
-    meterLeft = juce::jmax(audioProcessor.getOutputMeterLeft(), meterLeft * decay);
-    meterRight = juce::jmax(audioProcessor.getOutputMeterRight(), meterRight * decay);
+    stereoMeter.updateLevels(audioProcessor.getOutputMeterLeft(),
+                             audioProcessor.getOutputMeterRight());
 
     const int program = audioProcessor.getCurrentProgram();
     if (presetBox.getSelectedItemIndex() != program) {
         presetBox.setSelectedItemIndex(program, juce::dontSendNotification);
     }
+
     const int comparisonSlot = audioProcessor.getComparisonSlot();
-    comparisonAButton.setToggleState(comparisonSlot == 0, juce::dontSendNotification);
-    comparisonBButton.setToggleState(comparisonSlot == 1, juce::dontSendNotification);
+    if (comparisonAButton.getToggleState() != (comparisonSlot == 0)) {
+        comparisonAButton.setToggleState(comparisonSlot == 0, juce::dontSendNotification);
+    }
+    if (comparisonBButton.getToggleState() != (comparisonSlot == 1)) {
+        comparisonBButton.setToggleState(comparisonSlot == 1, juce::dontSendNotification);
+    }
+
+    const auto* bypassValue = audioProcessor.parameters.getRawParameterValue("bypass");
+    const bool bypassed = bypassValue != nullptr && bypassValue->load() >= 0.5f;
+    if (!stateInitialized || bypassed != lastBypassed) {
+        bypassHeaderLabel.setColour(
+            juce::Label::textColourId,
+            colour(bypassed ? ThemeTokens::kBypassLabelActive : ThemeTokens::kTextOnLight));
+        lastBypassed = bypassed;
+    }
 
     const auto* syncValue = audioProcessor.parameters.getRawParameterValue("tempo_sync");
     const bool syncEnabled = syncValue != nullptr && syncValue->load() >= 0.5f;
     const float hostBpm = audioProcessor.getHostTempoBpm();
-    const auto enableSlider = [this](size_t index, bool enabled) {
-        sliders[index].setEnabled(enabled);
-        sliders[index].setAlpha(enabled ? 1.0f : kDisabledAlpha);
-        sliderLabels[index].setAlpha(enabled ? 1.0f : kDisabledAlpha);
-    };
-    enableSlider(kRateSliderIndex, !syncEnabled);
-    enableSlider(kTempoBpmSliderIndex, syncEnabled && hostBpm <= 0.0f);
-    enableSlider(kTempoDivisionSliderIndex, syncEnabled);
-    phaseLockButton.setEnabled(syncEnabled);
-    phaseLockButton.setAlpha(syncEnabled ? 1.0f : kDisabledAlpha);
-    sliders[kRateSliderIndex].setTooltip(syncEnabled ? "Rate follows tempo and beats per cycle while sync is on"
-                                                       : "LFO rate in Hz - double-click to reset");
-    sliders[kTempoBpmSliderIndex].setTooltip(!syncEnabled ? "Enable Sync to use fallback BPM"
-        : hostBpm > 0.0f ? "Host tempo is available; fallback BPM is preserved for hosts without tempo"
-                         : "Tempo in BPM used when the host does not provide tempo");
-    sliders[kTempoDivisionSliderIndex].setTooltip("Beats per LFO cycle; available with Sync enabled");
-    meterLeftLabel.setDescription("Peak " + juce::String(juce::Decibels::gainToDecibels(meterLeft, -100.0f), 1) + " dBFS");
-    meterRightLabel.setDescription("Peak " + juce::String(juce::Decibels::gainToDecibels(meterRight, -100.0f), 1) + " dBFS");
-    tempoSyncButton.setButtonText(syncEnabled && hostBpm > 0.0f
-                                      ? juce::String(hostBpm, 1) + " BPM"
-                                      : "SYNC");
-    repaint();
+
+    if (!stateInitialized || syncEnabled != lastSyncEnabled || std::abs(hostBpm - lastHostBpm) > 1.0e-3f) {
+        rateControl->setControlEnabled(!syncEnabled);
+        tempoBpmControl->setControlEnabled(syncEnabled && hostBpm <= 0.0f);
+        tempoDivisionControl->setControlEnabled(syncEnabled);
+
+        phaseLockButton.setEnabled(syncEnabled);
+        phaseLockButton.setAlpha(syncEnabled ? 1.0f : ThemeTokens::kDisabledAlpha);
+
+        rateControl->setTooltipText(
+            syncEnabled ? "Rate follows tempo and beats per cycle while sync is on"
+                        : "LFO rate in Hz - double-click to reset");
+        tempoBpmControl->setTooltipText(
+            !syncEnabled ? "Enable Sync to use fallback BPM"
+                         : hostBpm > 0.0f ? "Host tempo is available; fallback BPM is preserved for hosts without tempo"
+                                          : "Tempo in BPM used when the host does not provide tempo");
+        tempoDivisionControl->setTooltipText("Beats per LFO cycle; available with Sync enabled");
+
+        const juce::String syncButtonText = (syncEnabled && hostBpm > 0.0f)
+            ? juce::String(hostBpm, 1) + " BPM"
+            : "SYNC";
+        if (tempoSyncButton.getButtonText() != syncButtonText) {
+            tempoSyncButton.setButtonText(syncButtonText);
+        }
+
+        const juce::String modeText = !syncEnabled
+            ? "MANUAL Hz"
+            : (hostBpm > 0.0f ? "HOST SYNC" : "FALLBACK BPM");
+        if (tempoModeLabel.getText() != modeText) {
+            tempoModeLabel.setText(modeText, juce::dontSendNotification);
+        }
+        tempoModeLabel.setColour(
+            juce::Label::textColourId,
+            colour(syncEnabled ? ThemeTokens::kOpticalAmber : ThemeTokens::kTextSecondary));
+
+        lastSyncEnabled = syncEnabled;
+        lastHostBpm = hostBpm;
+    }
+
+    stateInitialized = true;
 }

@@ -59,22 +59,15 @@ treated as global controls and remains unchanged when switching sides.
 
 ## Editor
 
-The native JUCE controls follow `design/current-interface.svg`, at 840 x 510
-logical pixels. Resize up to 1680 x 1020 using the bottom-right grip or the host;
-the layout scales proportionally. Tab navigates the controls, arrow keys adjust
-knobs, and their value fields accept typed input. Double-click a knob to restore
-its parameter default. Tooltips explain tempo dependencies, and controls expose
-names and values to accessibility clients, including output peak descriptions.
+The native JUCE editor implements the **LumniVibe** vintage-industrial rack foundation at `1000 x 480` logical pixels (matching [`design/current-interface.svg`](design/current-interface.svg); legacy M0 testbench preserved at [`design/legacy-m0-interface.svg`](design/legacy-m0-interface.svg)). Resize proportionally up to `2000 x 960` (`200%`) using the bottom-right grip or the host. The layout separates styling (`ui/LumniVibeTheme.h`, `ui/LumniVibeLookAndFeel.*`), rack modules (`ui/RackPanelComponent.*`), reusable rotary controls (`ui/RotaryControlComponent.*`), the central optical chamber (`ui/OpticalChamberComponent.*`, static procedural placeholder in UI-1 prepared for UI-2 layered raster assets and UI-3 observational state), and segmented amber/orange stereo output peak meters (`ui/StereoMeterComponent.*`).
 
-All eleven knobs, voicing, quality, sync, phase lock and bypass use APVTS
-attachments. Presets and A/B retain the processor's existing state operations.
-Disabled controls and their labels use the mockup's 38% opacity. Host BPM never
-overwrites the fallback parameter, and bypass leaves sound controls editable.
+For Beta 1 host/session/CI compatibility, the VST3 target name (`Pico2VibePlugin`), bundle name (`pico2vibe.vst3`), plugin IDs (`P2vb` / `P2vc`), `getName() == "pico2vibe"`, APVTS parameter IDs, and factory preset bank remain unchanged.
 
-The smoke test also exercises editor attachments in both directions, keyboard
-editing, preset/A/B recall, tempo-dependent enablement, reopening and resizing.
-Pass an absolute output directory to `Pico2VibePluginTests` to render PNG previews
-of the default, synced, bypass and enlarged editor states for visual inspection.
+Tab navigates all 19 interactive controls in reading order, arrow keys adjust knobs, and pill value readouts accept direct typed input. Double-click a knob to restore its parameter default. Tooltips explain tempo dependencies and the non-interactive `OPTICAL LAB · COMING SOON` footer placeholder, and controls expose names and values to accessibility clients, including output peak dBFS descriptions.
+
+All eleven knobs, voicing, quality, sync, phase lock and bypass use APVTS attachments. Presets and A/B retain the processor's existing state operations. Disabled controls and their labels use `38%` opacity. Host BPM never overwrites the fallback parameter, and bypass leaves sound controls editable.
+
+The smoke test exercises editor dimensions (`1000 x 480`), `optical_chamber` presence, attachments in both directions, keyboard editing, preset/A-B recall, tempo-dependent enablement, reopening and resizing. Pass an absolute output directory to `Pico2VibePluginTests` to render PNG previews across default, synced, bypassed, and scaled (`125%`, `150%`, `200%`) states for visual inspection.
 
 The factory bank keeps the original six program indices and adds six production
 voices. Classic Uni-Vibe, Shin-ei Dark and Deja Lead cover the vintage/lead range;

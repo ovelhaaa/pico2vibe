@@ -542,6 +542,8 @@ void runEditorTest(const juce::String& snapshotDirectory) {
                 "cannot encode editor snapshot");
     };
     require(editor.isResizable(), "editor must be resizable");
+    require(editor.getWidth() == 1000 && editor.getHeight() == 480, "editor initial size must be 1000x480");
+    require(findControl(editor, "optical_chamber") != nullptr, "optical_chamber component missing");
     require(slider("lfo_rate_hz").isEnabled(), "free rate disabled with sync off");
     require(!slider("tempo_bpm").isEnabled(), "fallback enabled with sync off");
     require(!slider("tempo_division_beats").isEnabled(), "division enabled with sync off");
@@ -627,10 +629,33 @@ void runEditorTest(const juce::String& snapshotDirectory) {
     const auto* depth = findControl(editor, "depth");
     require(editor.getLocalBounds().contains(editor.getLocalArea(depth, depth->getLocalBounds())),
             "scaled control outside editor");
-    processor.setPlayHead(nullptr);
     // Reopening must immediately reflect restored APVTS state, before any timer tick.
     Pico2VibeAudioProcessorEditor reopened(processor);
     require(!findControl(reopened, "lfo_rate_hz")->isEnabled(), "reopened editor has stale sync state");
+
+    // Additional UI-1 validation captures: clean Sync+Host state, clean Bypass state, and 125%/150%/200% scales.
+    setParameter(processor, "bypass", 0.0f);
+    setParameter(processor, "tempo_sync", 1.0f);
+    setParameter(processor, "phase_lock", 1.0f);
+    processAt(processor, buffer, 128, "editor sync enabled capture");
+    editor.setSize(1000, 480);
+    refreshEditor();
+    snapshot("editor-sync-enabled.png");
+
+    setParameter(processor, "tempo_sync", 0.0f);
+    setParameter(processor, "bypass", 1.0f);
+    refreshEditor();
+    snapshot("editor-bypass.png");
+
+    setParameter(processor, "bypass", 0.0f);
+    refreshEditor();
+    editor.setSize(1250, 600);
+    snapshot("editor-scale-125.png");
+    editor.setSize(1500, 720);
+    snapshot("editor-scale-150.png");
+    editor.setSize(2000, 960);
+    snapshot("editor-scale-200.png");
+    processor.setPlayHead(nullptr);
 }
 }  // namespace
 
