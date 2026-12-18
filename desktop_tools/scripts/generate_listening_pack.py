@@ -1,98 +1,265 @@
-"""Generate an offline M5 controlled A/B listening pack with optional blind ordering.
+"""Generate a reproducible offline M5.1 blind listening comparison pack.
 
 Note: Generating a listening pack does NOT constitute performing a human
 listening evaluation. Record actual audition findings separately only after
-real listening occurs.
+real human listening occurs.
 """
 import argparse
-import csv
+import hashlib
 import json
 from pathlib import Path
 import random
 import shutil
 import subprocess
-import sys
+import zipfile
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+MANIFEST_PATH = REPO_ROOT / "desktop_tools" / "calibrations" / "optical_calibrations.json"
+DEFAULT_USER_AUDIO = REPO_ROOT / "desktop_tools" / "user_audio"
 
 
-TEMPLATE_MD = """# M5 Listening Evaluation Sheet (Blank Template)
+def load_calibrations():
+    if not MANIFEST_PATH.exists():
+        raise FileNotFoundError(f"Authoritative calibration manifest not found: {MANIFEST_PATH}")
+    data = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+    return data, {c["candidate_id"]: c for c in data["candidates"]}
 
-Status: **Not yet evaluated by human listening.**
 
-Date: __________   Listener: __________   Playback chain: __________________________
+def build_score_sheet(n_candidates: int, group: str, set_mode: str) -> str:
+    cols = ["A_dry"] + [f"candidate_{i:02d}" for i in range(1, n_candidates + 1)]
+    header = "| Criterion | " + " | ".join(cols) + " | Notes |"
+    sep = "| --- | " + " | ".join(["---"] * len(cols)) + " | --- |"
+    criteria = [
+        "Low-frequency pulse (1..5)",
+        "Perceived swirl (1..5)",
+        "Throb / pulse pocket (1..5)",
+        "Clarity / chord articulation (1..5)",
+        "Motion smoothness (1..5)",
+        "Treble harshness (1=harsh .. 5=smooth)",
+        "Bass preservation (1..5)",
+        "Pick attack preservation (1..5)",
+        "Vintage Uni-Vibe character (1..5)",
+        "Stereo depth / width (1..5)",
+        "Overall musical preference rank (1=best)",
+    ]
+    rows = "\n".join(
+        "| " + c + " | - | " + " | ".join([""] * n_candidates) + " | |"
+        for c in criteria
+    )
+    return (
+        "# M5.1 Blind Listening Evaluation Score Sheet\n\n"
+        "Status: **Not yet evaluated by human listening.**\n\n"
+        f"- Listening set: `{set_mode}`\n"
+        f"- Control group: `{group}`\n"
+        "- Listener: __________________   Date: __________   Playback chain: ______________________\n\n"
+        "Instructions: Audition the `blind/<signal>/` folders using `desktop_tools/listening/index.html`\n"
+        "or a gapless DAW comparison track. Do NOT inspect `answer_key.json` until scoring is complete.\n\n"
+        f"{header}\n{sep}\n{rows}\n"
+    )
 
-Instructions: Compare loudness-matched pairs/sets at comfortable calibrated monitor level
-without peaking. Focus on dynamic sweep feel, phase depth, and guitar/chord musicality.
 
-## Evaluation Criteria (Rate 1 = poor / unnatural ... 5 = convincing / musical, or note preference)
+def build_instructions(set_mode: str, group: str, seed: int) -> str:
+    return f"""# M5.1 Offline Blind Listening Instructions
 
-| Criterion | A_dry | Blind_1 | Blind_2 | Blind_3 | Blind_4 | Notes |
-| --- | --- | --- | --- | --- | --- | --- |
-| Low-frequency pulse | - | | | | | |
-| Perceived swirl | - | | | | | |
-| Throb | - | | | | | |
-| Clarity | - | | | | | |
-| Motion smoothness | - | | | | | |
-| Treble harshness (lower/less is better) | - | | | | | |
-| Bass preservation | - | | | | | |
-| Attack preservation | - | | | | | |
-| Vintage character | - | | | | | |
-| Stereo depth | - | | | | | |
-| Musical preference rank (1=best) | - | | | | | |
+## Pack Summary
+- **Listening set**: `{set_mode}`
+- **Control group**: `{group}`
+- **Blind shuffle seed**: `{seed}` (distinct randomized candidate order per source signal)
+- **Level matching**: Integrated ITU-R BS.1770-4 loudness (LUFS) with automatic RMS fallback on signals shorter than 400 ms or silent signals, plus a group-common `-1.0 dBFS` peak headroom trim (zero per-candidate limiting).
+
+## Folder Layout
+- `named/raw/<signal>/`: Unmatched native-sample-rate renders with explicit condition names.
+- `named/level_matched/<signal>/`: Level-matched renders with identical analysis windows and common peak headroom.
+- `blind/<signal>/`: Blind audition folders containing `00_dry_reference.wav` and `candidate_01.wav ...` (no identity tags or metadata).
+- `blind_manifest.json`: Identity-free manifest for loading into `desktop_tools/listening/index.html`.
+- `manifest.json`: Complete non-blind metadata, sample rates, channel counts, LUFS/RMS gains, and calibration fingerprints.
+- `answer_key.json`: Blind-to-condition mapping (open only AFTER completing `listening_score_sheet.md` or JSON export).
+- `audio-comparison.csv` & `listening-levels.csv`: Machine-readable objective and level-matching telemetry.
+
+## Quick Audition Workflow
+1. Open `desktop_tools/listening/index.html` in a modern browser (Chromium/Edge/Firefox).
+2. Click **Load Listening Pack Folder** and select this directory.
+3. Choose a signal, leave **Blind Mode** ON, switch seamlessly between `00_dry_reference` and `candidate_01..N` using number keys or buttons, set loop bounds if desired, and score each candidate.
+4. Click **Export Evaluation JSON**, then optionally reveal `answer_key.json`.
 """
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--exe", default="build/m5/desktop_after/m5_audio_compare.exe", help="Path to m5_audio_compare")
-    ap.add_argument("--out-dir", default="build/m5/listening_pack", help="Output directory (should be gitignored)")
-    ap.add_argument("--cand-bias-region", default="0.525 0.065 1.0 2.5", help="lampBias intensityBias lampDrive regionPower")
-    ap.add_argument("--user-di-dir", default="", help="Optional directory containing user dry DI WAVs")
-    ap.add_argument("--blind", action="store_true", help="Also generate randomized blind A/B folders with key")
-    ap.add_argument("--seed", type=int, default=42, help="RNG seed for blind shuffling")
+    ap.add_argument("--exe", default="build/m5-1/desktop/m5_audio_compare.exe", help="Path to m5_audio_compare")
+    ap.add_argument("--out-dir", default="build/m5-1/listening_pack", help="Output pack directory (gitignored)")
+    ap.add_argument("--in-dir", "--user-di-dir", dest="user_di_dir", default="", help="Optional directory containing user dry DI WAVs")
+    ap.add_argument("--set", dest="set_mode", choices=["musical", "scientific", "both"], default="musical")
+    ap.add_argument("--group", default="classic_pulse",
+                    choices=["classic_pulse", "slow_deep", "medium_pulse", "fast_rotary", "vibrato", "clean_shallow"])
+    ap.add_argument("--sample-rate", type=int, default=44100, help="Sample rate for synthetic probes")
+    ap.add_argument("--cand-id", default="cand_b_m5", help="Authoritative Candidate B ID from optical_calibrations.json")
+    ap.add_argument("--cand-bias-region", default="", help="Optional override 'lampBias intensityBias lampDrive regionPower'")
+    ap.add_argument("--blind", action="store_true", help="Generate blind/ audition directory, blind_manifest.json, and answer_key.json")
+    ap.add_argument("--seed", type=int, default=42, help="Deterministic RNG seed for per-signal blind shuffling")
+    ap.add_argument("--minimal-signals", action="store_true", help="Generate compact synthetic probe set for fast tests")
+    ap.add_argument("--di-only", action="store_true", help="Process only user DI WAVs without synthetic probes")
+    ap.add_argument("--synth-only", action="store_true", help="Generate only synthetic probes")
+    ap.add_argument("--zip", action="store_true", help="Also package listening pack into <out_dir>.zip")
     args = ap.parse_args()
 
+    manifest_root, cal_by_id = load_calibrations()
+    if args.cand_id not in cal_by_id and not args.cand_bias_region:
+        raise ValueError(f"Unknown --cand-id '{args.cand_id}' in {MANIFEST_PATH}")
+
     out_dir = Path(args.out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
+    stage_dir = out_dir.parent / (out_dir.name + "_staging")
+    if stage_dir.exists():
+        shutil.rmtree(stage_dir)
+    stage_dir.mkdir(parents=True, exist_ok=True)
+
+    di_dir = Path(args.user_di_dir) if args.user_di_dir else None
+    if di_dir is not None:
+        if not di_dir.exists() or not di_dir.is_dir():
+            raise FileNotFoundError(f"User DI directory does not exist: {di_dir}")
+    elif not args.synth_only and DEFAULT_USER_AUDIO.is_dir():
+        has_wav = any(p.suffix.lower() == ".wav" for p in DEFAULT_USER_AUDIO.iterdir() if p.is_file())
+        if has_wav:
+            di_dir = DEFAULT_USER_AUDIO
+
+    named_dir = stage_dir / "named"
     cmd = [
         args.exe,
-        "--out-dir",
+        "--out-csv", str(stage_dir / "audio-comparison.csv"),
+        "--levels-csv", str(stage_dir / "listening-levels.csv"),
+        "--wav-out-dir", str(named_dir),
+        "--sample-rate", str(args.sample_rate),
+        "--set", args.set_mode,
+        "--group", args.group,
+        "--cand-id", args.cand_id,
     ]
-    cmd = [
-        args.exe,
-        "--out-csv", str(out_dir / "audio-comparison.csv"),
-        "--wav-out-dir", str(out_dir),
-        "--cand-bias-region", args.cand_bias_region,
-    ]
-    if args.user_di_dir:
-        cmd.extend(["--user-di-dir", args.user_di_dir])
+    if args.cand_bias_region:
+        cmd.extend(["--cand-bias-region", args.cand_bias_region])
+    if di_dir is not None:
+        cmd.extend(["--user-di-dir", str(di_dir)])
+    if args.minimal_signals:
+        cmd.append("--minimal-signals")
+    if args.di_only:
+        cmd.append("--di-only")
+    if args.synth_only:
+        cmd.append("--synth-only")
 
     subprocess.run(cmd, check=True)
-    (out_dir / "listening_evaluation_sheet.md").write_text(TEMPLATE_MD, encoding="utf-8")
 
+    pack_meta = json.loads((named_dir / "pack_meta.json").read_text(encoding="utf-8"))
+    (named_dir / "pack_meta.json").unlink()
+
+    full_manifest = {
+        "schema_version": "pico2vibe.listening_pack_manifest.v1",
+        "set_mode": args.set_mode,
+        "group": args.group,
+        "blind_seed": args.seed,
+        "calibration_manifest_version": manifest_root.get("schema_version"),
+        "default_candidate_b_id": args.cand_id,
+        "signals": pack_meta["signals"],
+    }
+    (stage_dir / "manifest.json").write_text(json.dumps(full_manifest, indent=2), encoding="utf-8")
+
+    n_cand_max = 0
     if args.blind:
-        rng = random.Random(args.seed)
-        blind_root = out_dir / "blind_ab"
+        blind_root = stage_dir / "blind"
+        blind_raw_root = stage_dir / "blind_raw"
         blind_root.mkdir(parents=True, exist_ok=True)
-        matched_root = out_dir / "loudness_matched"
+        blind_raw_root.mkdir(parents=True, exist_ok=True)
+        matched_root = named_dir / "level_matched"
+        raw_root = named_dir / "raw"
         key_map = {}
-        for sig_dir in sorted(p for p in matched_root.iterdir() if p.is_dir()):
+        blind_signals = []
+
+        for sig_meta in pack_meta["signals"]:
+            sig_name = sig_meta["signal"]
+            sig_dir = matched_root / sig_name
+            sig_raw_dir = raw_root / sig_name
             variants = [p for p in sorted(sig_dir.glob("*.wav")) if not p.stem.startswith("A_dry")]
+            n_cand_max = max(n_cand_max, len(variants))
+            # Distinct reproducible shuffle per signal using seed + signal hash
+            sig_hash = int.from_bytes(hashlib.sha256(sig_name.encode("utf-8")).digest()[:8], "little")
+            sig_rng = random.Random(args.seed ^ sig_hash)
             shuffled = list(variants)
-            rng.shuffle(shuffled)
-            dst_sig = blind_root / sig_dir.name
+            sig_rng.shuffle(shuffled)
+
+            dst_sig = blind_root / sig_name
+            dst_raw_sig = blind_raw_root / sig_name
             dst_sig.mkdir(parents=True, exist_ok=True)
+            dst_raw_sig.mkdir(parents=True, exist_ok=True)
             dry_src = sig_dir / "A_dry.wav"
+            dry_raw_src = sig_raw_dir / "A_dry.wav"
             if dry_src.exists():
                 shutil.copy2(dry_src, dst_sig / "00_dry_reference.wav")
-            mapping = {}
-            for idx, src in enumerate(shuffled, 1):
-                label = f"candidate_{idx}.wav"
-                shutil.copy2(src, dst_sig / label)
-                mapping[label] = src.stem
-            key_map[sig_dir.name] = mapping
-        (out_dir / "blind_key.json").write_text(json.dumps(key_map, indent=2), encoding="utf-8")
+            if dry_raw_src.exists():
+                shutil.copy2(dry_raw_src, dst_raw_sig / "00_dry_reference.wav")
 
-    print(f"Generated M5 listening pack in {out_dir}")
+            mapping = {}
+            blind_candidates = []
+            for idx, src in enumerate(shuffled, 1):
+                label = f"candidate_{idx:02d}"
+                fname = f"{label}.wav"
+                shutil.copy2(src, dst_sig / fname)
+                raw_src = sig_raw_dir / src.name
+                if raw_src.exists():
+                    shutil.copy2(raw_src, dst_raw_sig / fname)
+                mapping[fname] = src.stem
+                blind_candidates.append({
+                    "id": label,
+                    "file": f"blind/{sig_name}/{fname}",
+                    "raw_file": f"blind_raw/{sig_name}/{fname}",
+                })
+
+            key_map[sig_name] = mapping
+            blind_signals.append({
+                "signal": sig_name,
+                "synthetic": sig_meta["synthetic"],
+                "sample_rate_hz": sig_meta["sample_rate_hz"],
+                "channels": sig_meta["channels"],
+                "sample_count": sig_meta["sample_count"],
+                "dry_file": f"blind/{sig_name}/00_dry_reference.wav",
+                "raw_dry_file": f"blind_raw/{sig_name}/00_dry_reference.wav",
+                "candidates": blind_candidates,
+            })
+
+        answer_key = {
+            "schema_version": "pico2vibe.listening_answer_key.v1",
+            "seed": args.seed,
+            "set_mode": args.set_mode,
+            "group": args.group,
+            "signals": key_map,
+        }
+        (stage_dir / "answer_key.json").write_text(json.dumps(answer_key, indent=2), encoding="utf-8")
+
+        blind_manifest = {
+            "schema_version": "pico2vibe.listening_blind_manifest.v1",
+            "set_mode": args.set_mode,
+            "group": args.group,
+            "blind_seed": args.seed,
+            "signals": blind_signals,
+        }
+        (stage_dir / "blind_manifest.json").write_text(json.dumps(blind_manifest, indent=2), encoding="utf-8")
+        (stage_dir / "listening_score_sheet.md").write_text(
+            build_score_sheet(n_cand_max, args.group, args.set_mode), encoding="utf-8"
+        )
+
+    (stage_dir / "LISTENING_INSTRUCTIONS.md").write_text(
+        build_instructions(args.set_mode, args.group, args.seed), encoding="utf-8"
+    )
+
+    if out_dir.exists():
+        shutil.rmtree(out_dir)
+    shutil.move(str(stage_dir), str(out_dir))
+
+    if args.zip:
+        zip_path = out_dir.with_suffix(".zip")
+        with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            for item in sorted(out_dir.rglob("*")):
+                if item.is_file():
+                    zf.write(item, arcname=str(Path(out_dir.name) / item.relative_to(out_dir)))
+        print(f"Packaged ZIP archive: {zip_path}")
+
+    print(f"Generated M5.1 listening pack in {out_dir}")
 
 
 if __name__ == "__main__":

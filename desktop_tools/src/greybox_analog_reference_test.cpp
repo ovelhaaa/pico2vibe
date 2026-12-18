@@ -143,7 +143,7 @@ void run_validation_and_export(const fs::path* export_dir) {
         err_csv << std::setprecision(8);
         clamp_csv << std::setprecision(8);
         resp_csv << "stage,sample_rate_hz,resistance_label,resistance_ohms,freq_hz,analog_mag_db,analog_phase_deg,unclamped_mag_db,unclamped_phase_deg,prod_mag_db,prod_phase_deg,analog_gd_ms,prod_gd_ms\n";
-        err_csv << "stage,sample_rate_hz,resistance_label,resistance_ohms,analog_fc_hz,prod_fc_hz,pole_a1,fc_clamped_low,fc_clamped_high,r_floored_470pf,max_bilin_mag_err_db,max_bilin_phase_err_deg,max_prod_vs_bilin_mag_err_db,max_prod_vs_bilin_phase_err_deg,max_total_mag_err_db,max_total_phase_err_deg,max_total_mag_err_lt2k_db,max_total_phase_err_lt2k_deg,impulse_decay_ok\n";
+        err_csv << "stage,sample_rate_hz,resistance_label,resistance_ohms,analog_fc_hz,prod_fc_hz,pole_a1,fc_clamped_low,fc_clamped_high,r_floored_470pf,max_bilin_mag_err_db,max_bilin_phase_err_deg,max_prod_vs_bilin_mag_err_db,max_prod_vs_bilin_phase_err_deg,max_total_mag_err_db,max_total_phase_err_deg,max_bilin_mag_err_lt2k_db,max_bilin_phase_err_lt2k_deg,max_total_mag_err_lt2k_db,max_total_phase_err_lt2k_deg,impulse_decay_ok\n";
         clamp_csv << "stage,sample_rate_hz,resistance_label,resistance_ohms,analog_fc_hz,unclamped_bilin_fc_hz,prod_fc_hz,clamp_reason,cascade_max_mag_diff_db,cascade_max_phase_diff_deg,chorus_notch_shift_oct,chorus_max_null_diff_db\n";
     }
 
@@ -200,7 +200,8 @@ void run_validation_and_export(const fs::path* export_dir) {
                 double max_bilin_mag = 0.0, max_bilin_ph = 0.0;
                 double max_num_mag = 0.0, max_num_ph = 0.0;
                 double max_tot_mag = 0.0, max_tot_ph = 0.0;
-                double max_lt2k_mag = 0.0, max_lt2k_ph = 0.0;
+                double max_bilin_lt2k_mag = 0.0, max_bilin_lt2k_ph = 0.0;
+                double max_tot_lt2k_mag = 0.0, max_tot_lt2k_ph = 0.0;
 
                 const double f_max = std::min(20000.0, 0.45 * sr);
                 constexpr int kBins = 96;
@@ -231,8 +232,10 @@ void run_validation_and_export(const fs::path* export_dir) {
                     max_tot_mag = std::max(max_tot_mag, std::abs(mag_p - mag_a));
                     max_tot_ph = std::max(max_tot_ph, std::abs(wrap_deg(ph_p - ph_a)));
                     if (f <= 2000.0) {
-                        max_lt2k_mag = std::max(max_lt2k_mag, std::abs(mag_bu - mag_a));
-                        max_lt2k_ph = std::max(max_lt2k_ph, std::abs(wrap_deg(ph_bu - ph_a)));
+                        max_bilin_lt2k_mag = std::max(max_bilin_lt2k_mag, std::abs(mag_bu - mag_a));
+                        max_bilin_lt2k_ph = std::max(max_bilin_lt2k_ph, std::abs(wrap_deg(ph_bu - ph_a)));
+                        max_tot_lt2k_mag = std::max(max_tot_lt2k_mag, std::abs(mag_p - mag_a));
+                        max_tot_lt2k_ph = std::max(max_tot_lt2k_ph, std::abs(wrap_deg(ph_p - ph_a)));
                     }
 
                     if (export_bode) {
@@ -254,7 +257,7 @@ void run_validation_and_export(const fs::path* export_dir) {
                         "production Pade/float32 numerical error exceeded tight tolerance vs same-fc exact bilinear");
                 // When unclamped below 2 kHz, exact bilinear tracks analog closely.
                 if (!clamped_lo && !clamped_hi && !r_floored) {
-                    require(max_lt2k_mag < 0.15, "unclamped bilinear magnitude diverged below 2 kHz");
+                    require(max_bilin_lt2k_mag < 0.15, "unclamped bilinear magnitude diverged below 2 kHz");
                 }
 
                 if (export_dir) {
@@ -264,7 +267,8 @@ void run_validation_and_export(const fs::path* export_dir) {
                             << max_bilin_mag << ',' << max_bilin_ph << ','
                             << max_num_mag << ',' << max_num_ph << ','
                             << max_tot_mag << ',' << max_tot_ph << ','
-                            << max_lt2k_mag << ',' << max_lt2k_ph << ','
+                            << max_bilin_lt2k_mag << ',' << max_bilin_lt2k_ph << ','
+                            << max_tot_lt2k_mag << ',' << max_tot_lt2k_ph << ','
                             << (impulse_ok ? 1 : 0) << '\n';
 
                     // Cascade clamp impact for this stage at pub_min / pub_mean / pub_max when the other 3 stages sit at pub_mean

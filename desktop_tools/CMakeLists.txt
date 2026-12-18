@@ -7,8 +7,24 @@ enable_testing()
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+option(PICO2VIBE_ENABLE_BOUNDS_CHECK "Enable C++ standard library bounds assertions" OFF)
+option(PICO2VIBE_ENABLE_ASAN_UBSAN "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+
 function(configure_desktop_tool_target target)
     target_compile_definitions(${target} PRIVATE VIBE_DESKTOP_ANALYSIS=1)
+    if(PICO2VIBE_ENABLE_BOUNDS_CHECK)
+        if(NOT MSVC)
+            target_compile_definitions(${target} PRIVATE _GLIBCXX_ASSERTIONS)
+        endif()
+    endif()
+    if(PICO2VIBE_ENABLE_ASAN_UBSAN)
+        if(MSVC)
+            message(WARNING "PICO2VIBE_ENABLE_ASAN_UBSAN flags in desktop_tools target GCC/Clang")
+        else()
+            target_compile_options(${target} PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer -g)
+            target_link_options(${target} PRIVATE -fsanitize=address,undefined)
+        endif()
+    endif()
     target_include_directories(${target} PRIVATE
         "${CMAKE_CURRENT_LIST_DIR}/src"
         "${CMAKE_CURRENT_LIST_DIR}/../src"
@@ -177,3 +193,62 @@ add_test(NAME studio_compatibility_test COMMAND studio_compatibility_test)
 add_executable(optical_calibration_bounds_test src/optical_calibration_bounds_test.cpp)
 configure_desktop_tool_target(optical_calibration_bounds_test)
 add_test(NAME optical_calibration_bounds_test COMMAND optical_calibration_bounds_test)
+
+# M5.1 scientific validation hardening tests
+add_executable(audio_analysis_sample_rate_test
+    src/audio_analysis_sample_rate_test.cpp
+    src/processor.cpp
+    src/wav_io.cpp
+)
+configure_desktop_tool_target(audio_analysis_sample_rate_test)
+add_test(NAME audio_analysis_sample_rate_test COMMAND audio_analysis_sample_rate_test)
+
+add_executable(audio_analysis_bounds_test
+    src/audio_analysis_bounds_test.cpp
+    src/wav_io.cpp
+)
+configure_desktop_tool_target(audio_analysis_bounds_test)
+add_test(NAME audio_analysis_bounds_test COMMAND audio_analysis_bounds_test)
+
+add_executable(calibration_manifest_test src/calibration_manifest_test.cpp)
+configure_desktop_tool_target(calibration_manifest_test)
+add_test(
+    NAME calibration_manifest_test
+    COMMAND calibration_manifest_test --manifest "${CMAKE_CURRENT_LIST_DIR}/calibrations/optical_calibrations.json"
+)
+
+add_executable(notch_cycle_coverage_test src/notch_cycle_coverage_test.cpp)
+configure_desktop_tool_target(notch_cycle_coverage_test)
+add_test(NAME notch_cycle_coverage_test COMMAND notch_cycle_coverage_test)
+
+add_executable(notch_tracking_confidence_test src/notch_tracking_confidence_test.cpp)
+configure_desktop_tool_target(notch_tracking_confidence_test)
+add_test(NAME notch_tracking_confidence_test COMMAND notch_tracking_confidence_test)
+
+add_executable(frozen_modulation_analysis_test src/frozen_modulation_analysis_test.cpp)
+configure_desktop_tool_target(frozen_modulation_analysis_test)
+add_test(NAME frozen_modulation_analysis_test COMMAND frozen_modulation_analysis_test)
+
+add_executable(spectral_measurement_validation_test
+    src/spectral_measurement_validation_test.cpp
+    src/processor.cpp
+    src/wav_io.cpp
+)
+configure_desktop_tool_target(spectral_measurement_validation_test)
+add_test(NAME spectral_measurement_validation_test COMMAND spectral_measurement_validation_test)
+
+add_executable(listening_pack_level_match_test
+    src/listening_pack_level_match_test.cpp
+    src/wav_io.cpp
+)
+configure_desktop_tool_target(listening_pack_level_match_test)
+add_test(NAME listening_pack_level_match_test COMMAND listening_pack_level_match_test)
+
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_FOUND)
+    add_test(
+        NAME listening_pack_manifest_test
+        COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_LIST_DIR}/scripts/test_listening_pack.py" --exe $<TARGET_FILE:m5_audio_compare>
+        WORKING_DIRECTORY "${CMAKE_CURRENT_LIST_DIR}/.."
+    )
+endif()

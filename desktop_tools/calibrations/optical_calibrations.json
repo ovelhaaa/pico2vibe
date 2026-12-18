@@ -1,0 +1,235 @@
+{
+  "schema_version": "pico2vibe.optical_calibration_manifest.v1",
+  "model_version": "optical_model_v2_dafx19_lut65",
+  "default_candidate_b_id": "cand_b_m5",
+  "candidates": [
+    {
+      "candidate_id": "cand_a_m41",
+      "description": "Original A (M4.1 Studio ClassicChorus effective optical calibration)",
+      "source_milestone": "M4.1",
+      "model_version": "optical_model_v2_dafx19_lut65",
+      "fingerprint_varied": "9f05f4de667e75f5",
+      "fingerprint_nominal": "1c529500a2841d8a",
+      "default_seed": 1,
+      "seed_policy": "deterministic_seed_1_or_nominal_zero_tolerance",
+      "fitting_domain": {
+        "sweep_min": 0.579999983,
+        "sweep_max": 0.980000019,
+        "grid": "M2.1_6x5_and_M4_1_studio",
+        "weighting": "none_frozen_production",
+        "sample_rate_hz": 44100
+      },
+      "provenance": "Frozen M4.1 ClassicChorus effective calibration (VibeTuningParams 0.010*2.4*1.2=0.0288, 0.040*1.75*1.24=0.0868)",
+      "precision_note": "Exact IEEE-754 float32 literals matching M4.1 production Studio ClassicChorus",
+      "parameters": {
+        "lampAttack": 0.0287999995,
+        "lampRelease": 0.0868000016,
+        "lampGamma": 1.5,
+        "lampBias": 0.419999987,
+        "intensityBias": 0.0399999991,
+        "lampDrive": 1,
+        "ldrAttack": 0.00300000003,
+        "ldrRelease": 0.0120000001,
+        "ldrCurve": 1.20000005,
+        "regionPower": 3.5,
+        "tolerance": 0.0120000001
+      },
+      "cells": [
+        {"cell": 1, "mean_ohms": 405000, "min_ohms": 12700, "max_ohms": 2790000, "sensitivity": 1, "responseScale": 1},
+        {"cell": 2, "mean_ohms": 233000, "min_ohms": 6860, "max_ohms": 2590000, "sensitivity": 1, "responseScale": 1},
+        {"cell": 3, "mean_ohms": 290000, "min_ohms": 7690, "max_ohms": 3320000, "sensitivity": 1, "responseScale": 1},
+        {"cell": 4, "mean_ohms": 240000, "min_ohms": 6220, "max_ohms": 4160000, "sensitivity": 1, "responseScale": 1}
+      ]
+    },
+    {
+      "candidate_id": "cand_b_m5",
+      "description": "Candidate B (M5 optimized operating region + 24/70 ms thermal constants)",
+      "source_milestone": "M5",
+      "model_version": "optical_model_v2_dafx19_lut65",
+      "fingerprint_varied": "2434dcd48561637b",
+      "fingerprint_nominal": "d562666a076d8ec8",
+      "default_seed": 1,
+      "seed_policy": "deterministic_seed_1_or_nominal_zero_tolerance",
+      "fitting_domain": {
+        "sweep_min": 0.579999983,
+        "sweep_max": 0.980000019,
+        "grid": "extended_14x10_nonzero_depth",
+        "weighting": "equal_trajectory_weight_4cell_log_arith_mean",
+        "sample_rate_hz": 44100
+      },
+      "provenance": "M5 least_squares operating-region fit from m5_optical_id.py verified at 44100 Hz",
+      "precision_note": "Stored at 4-decimal precision from M5 docs/regression/m5/calibration-candidates.csv (original optimizer searched at 4410->8000 Hz clamped rate)",
+      "parameters": {
+        "lampAttack": 0.0240000002,
+        "lampRelease": 0.0700000003,
+        "lampGamma": 1.5,
+        "lampBias": 0.423700005,
+        "intensityBias": 0.0537,
+        "lampDrive": 0.972500026,
+        "ldrAttack": 0.00300000003,
+        "ldrRelease": 0.0120000001,
+        "ldrCurve": 1.20000005,
+        "regionPower": 2.62800002,
+        "tolerance": 0.0120000001
+      },
+      "cells": [
+        {"cell": 1, "mean_ohms": 405000, "min_ohms": 12700, "max_ohms": 2790000, "sensitivity": 1, "responseScale": 1},
+        {"cell": 2, "mean_ohms": 233000, "min_ohms": 6860, "max_ohms": 2590000, "sensitivity": 1, "responseScale": 1},
+        {"cell": 3, "mean_ohms": 290000, "min_ohms": 7690, "max_ohms": 3320000, "sensitivity": 1, "responseScale": 1},
+        {"cell": 4, "mean_ohms": 240000, "min_ohms": 6220, "max_ohms": 4160000, "sensitivity": 1, "responseScale": 1}
+      ]
+    },
+    {
+      "candidate_id": "cand_b_region",
+      "description": "B_REGION factorial arm (Candidate B operating region + Original A thermal constants)",
+      "source_milestone": "M5.1",
+      "model_version": "optical_model_v2_dafx19_lut65",
+      "fingerprint_varied": "63143b0158c4152a",
+      "fingerprint_nominal": "ff4daeed082e24a9",
+      "default_seed": 1,
+      "seed_policy": "deterministic_seed_1_or_nominal_zero_tolerance",
+      "fitting_domain": {
+        "sweep_min": 0.579999983,
+        "sweep_max": 0.980000019,
+        "grid": "factorial_ablation_arm",
+        "weighting": "unfitted_factorial_combination",
+        "sample_rate_hz": 44100
+      },
+      "provenance": "Controlled M5.1G factorial arm isolating Cand B lampBias/intensityBias/lampDrive/regionPower with Cand A 28.8/86.8 ms thermal",
+      "precision_note": "Combines Cand B 4-decimal operating-region values with exact Cand A thermal timing",
+      "parameters": {
+        "lampAttack": 0.0287999995,
+        "lampRelease": 0.0868000016,
+        "lampGamma": 1.5,
+        "lampBias": 0.423700005,
+        "intensityBias": 0.0537,
+        "lampDrive": 0.972500026,
+        "ldrAttack": 0.00300000003,
+        "ldrRelease": 0.0120000001,
+        "ldrCurve": 1.20000005,
+        "regionPower": 2.62800002,
+        "tolerance": 0.0120000001
+      },
+      "cells": [
+        {"cell": 1, "mean_ohms": 405000, "min_ohms": 12700, "max_ohms": 2790000, "sensitivity": 1, "responseScale": 1},
+        {"cell": 2, "mean_ohms": 233000, "min_ohms": 6860, "max_ohms": 2590000, "sensitivity": 1, "responseScale": 1},
+        {"cell": 3, "mean_ohms": 290000, "min_ohms": 7690, "max_ohms": 3320000, "sensitivity": 1, "responseScale": 1},
+        {"cell": 4, "mean_ohms": 240000, "min_ohms": 6220, "max_ohms": 4160000, "sensitivity": 1, "responseScale": 1}
+      ]
+    },
+    {
+      "candidate_id": "cand_b_thermal",
+      "description": "B_THERMAL factorial arm (Candidate B 24/70 ms thermal + Original A operating region)",
+      "source_milestone": "M5.1",
+      "model_version": "optical_model_v2_dafx19_lut65",
+      "fingerprint_varied": "ce39e33437f99538",
+      "fingerprint_nominal": "448d033304d8f3f7",
+      "default_seed": 1,
+      "seed_policy": "deterministic_seed_1_or_nominal_zero_tolerance",
+      "fitting_domain": {
+        "sweep_min": 0.579999983,
+        "sweep_max": 0.980000019,
+        "grid": "factorial_ablation_arm",
+        "weighting": "unfitted_factorial_combination",
+        "sample_rate_hz": 44100
+      },
+      "provenance": "Controlled M5.1G factorial arm isolating Cand B 24/70 ms thermal constants with Cand A operating region",
+      "precision_note": "Exact IEEE-754 float32 literals",
+      "parameters": {
+        "lampAttack": 0.0240000002,
+        "lampRelease": 0.0700000003,
+        "lampGamma": 1.5,
+        "lampBias": 0.419999987,
+        "intensityBias": 0.0399999991,
+        "lampDrive": 1,
+        "ldrAttack": 0.00300000003,
+        "ldrRelease": 0.0120000001,
+        "ldrCurve": 1.20000005,
+        "regionPower": 3.5,
+        "tolerance": 0.0120000001
+      },
+      "cells": [
+        {"cell": 1, "mean_ohms": 405000, "min_ohms": 12700, "max_ohms": 2790000, "sensitivity": 1, "responseScale": 1},
+        {"cell": 2, "mean_ohms": 233000, "min_ohms": 6860, "max_ohms": 2590000, "sensitivity": 1, "responseScale": 1},
+        {"cell": 3, "mean_ohms": 290000, "min_ohms": 7690, "max_ohms": 3320000, "sensitivity": 1, "responseScale": 1},
+        {"cell": 4, "mean_ohms": 240000, "min_ohms": 6220, "max_ohms": 4160000, "sensitivity": 1, "responseScale": 1}
+      ]
+    },
+    {
+      "candidate_id": "cand_b_power",
+      "description": "B_POWER single-factor arm (Candidate B regionPower=2.6280 + remaining Original A)",
+      "source_milestone": "M5.1",
+      "model_version": "optical_model_v2_dafx19_lut65",
+      "fingerprint_varied": "da160dd35af89455",
+      "fingerprint_nominal": "0232ebe4f18e2f6a",
+      "default_seed": 1,
+      "seed_policy": "deterministic_seed_1_or_nominal_zero_tolerance",
+      "fitting_domain": {
+        "sweep_min": 0.579999983,
+        "sweep_max": 0.980000019,
+        "grid": "factorial_ablation_arm",
+        "weighting": "unfitted_single_parameter_perturbation",
+        "sample_rate_hz": 44100
+      },
+      "provenance": "Controlled M5.1G arm isolating regionPower=2.6280 while holding lampBias/intensityBias/lampDrive/thermal at Cand A",
+      "precision_note": "Exact 4-decimal regionPower from M5 Candidate B",
+      "parameters": {
+        "lampAttack": 0.0287999995,
+        "lampRelease": 0.0868000016,
+        "lampGamma": 1.5,
+        "lampBias": 0.419999987,
+        "intensityBias": 0.0399999991,
+        "lampDrive": 1,
+        "ldrAttack": 0.00300000003,
+        "ldrRelease": 0.0120000001,
+        "ldrCurve": 1.20000005,
+        "regionPower": 2.62800002,
+        "tolerance": 0.0120000001
+      },
+      "cells": [
+        {"cell": 1, "mean_ohms": 405000, "min_ohms": 12700, "max_ohms": 2790000, "sensitivity": 1, "responseScale": 1},
+        {"cell": 2, "mean_ohms": 233000, "min_ohms": 6860, "max_ohms": 2590000, "sensitivity": 1, "responseScale": 1},
+        {"cell": 3, "mean_ohms": 290000, "min_ohms": 7690, "max_ohms": 3320000, "sensitivity": 1, "responseScale": 1},
+        {"cell": 4, "mean_ohms": 240000, "min_ohms": 6220, "max_ohms": 4160000, "sensitivity": 1, "responseScale": 1}
+      ]
+    },
+    {
+      "candidate_id": "cand_b_refit",
+      "description": "B_REFIT constrained refit (Original A 28.8/86.8 ms thermal + refit operating region @ 11025 Hz)",
+      "source_milestone": "M5.1",
+      "model_version": "optical_model_v2_dafx19_lut65",
+      "fingerprint_varied": "a13b23431654e7ab",
+      "fingerprint_nominal": "67f5eeeec4416ab8",
+      "default_seed": 1,
+      "seed_policy": "deterministic_seed_1_or_nominal_zero_tolerance",
+      "fitting_domain": {
+        "sweep_min": 0.579999983,
+        "sweep_max": 0.980000019,
+        "grid": "extended_14x10_nonzero_depth",
+        "weighting": "equal_trajectory_weight_4cell_log_arith_mean",
+        "sample_rate_hz": 11025
+      },
+      "provenance": "M5.1G constrained bounded refit via m5_optical_id.py searching at valid 11025 Hz and verified at 44100 Hz",
+      "precision_note": "Full double-to-float32 precision directly from scipy.optimize.least_squares output",
+      "parameters": {
+        "lampAttack": 0.0287999995,
+        "lampRelease": 0.0868000016,
+        "lampGamma": 1.5,
+        "lampBias": 0.421414614,
+        "intensityBias": 0.0539323241,
+        "lampDrive": 0.971333206,
+        "ldrAttack": 0.00300000003,
+        "ldrRelease": 0.0120000001,
+        "ldrCurve": 1.20000005,
+        "regionPower": 2.54288101,
+        "tolerance": 0.0120000001
+      },
+      "cells": [
+        {"cell": 1, "mean_ohms": 405000, "min_ohms": 12700, "max_ohms": 2790000, "sensitivity": 1, "responseScale": 1},
+        {"cell": 2, "mean_ohms": 233000, "min_ohms": 6860, "max_ohms": 2590000, "sensitivity": 1, "responseScale": 1},
+        {"cell": 3, "mean_ohms": 290000, "min_ohms": 7690, "max_ohms": 3320000, "sensitivity": 1, "responseScale": 1},
+        {"cell": 4, "mean_ohms": 240000, "min_ohms": 6220, "max_ohms": 4160000, "sensitivity": 1, "responseScale": 1}
+      ]
+    }
+  ]
+}

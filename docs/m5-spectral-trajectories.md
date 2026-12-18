@@ -1,5 +1,8 @@
 # M5.2 & M5.4 — Grey-Box Phase Stages and Individual Notch Trajectories
 
+> [!NOTE]
+> **M5.1 Update**: Integer block truncation at speeds such as `4.0 Hz` (`55.7%` cycle coverage), Domain A vs Domain B vs Domain C distinctions, separate `temporal_coverage` vs `assignment_confidence`/`detection_confidence` reporting, and the `VIBE_470PF_MAX_CORNER_HZ = 15000 Hz` (`17,875.17 Ohm` LDR floor) documentation correction are documented in [m5-1-validation-hardening.md](m5-1-validation-hardening.md) with recalculated evidence in [regression/m5-1/](regression/m5-1/notch-branch-summary.csv).
+
 ## 1. M5.2 Independent Analog Grey-Box Stage Validation
 
 An independent double-precision continuous-time model ([greybox_analog_reference_test.cpp](../desktop_tools/src/greybox_analog_reference_test.cpp)) was derived directly from the BJT splitter nodal equations ($R_{\text{eff}} = 4700 + R_{\text{LDR}}$, $C_{\text{eq}} = \frac{C_p C_{dc}}{C_p + C_{dc}}$, $\omega_0 = \frac{1}{R_{\text{eff}} C_{\text{eq}}}$, $k_e = \frac{C_{dc}}{C_p + C_{dc}}$, $k_c = \frac{C_p}{C_p + C_{dc}}$):

@@ -1392,6 +1392,7 @@ public:
     bool is_nominal_components() const { return nominal_components; }
     void set_optical_calibration(const OpticalCalibration &cal) {
         custom_optical_calibration = true;
+        custom_optical_tolerance = cal.tolerance;
         OpticalCalibration effective = nominal_components ? OpticalModel::make_nominal(cal) : cal;
         for (int lane = 0; lane < 2; ++lane) {
             OpticalModel &lamp = (lane == 0) ? reference_lamp : studio_lamp;
@@ -1432,6 +1433,20 @@ public:
     // Desktop characterization switches: numerical/feedback clamps stay active.
     void analysis_disable_auto_level(bool disable) { analysis_no_auto_level = disable; }
     void analysis_disable_wet_compensation(bool disable) { analysis_no_wet_comp = disable; }
+    void analysis_set_freeze_modulation(bool freeze) { analysis_freeze_modulation = freeze; }
+    bool analysis_is_modulation_frozen() const { return analysis_freeze_modulation; }
+    void analysis_settle_greybox_coefficients() {
+        for (int i = 0; i < 8; ++i) {
+            greybox_coefs[i] = greybox_targets[i];
+        }
+    }
+    GreyBoxStageCoefficients analysis_greybox_target(int i) const { return greybox_targets[i & 7]; }
+    GreyBoxStageCoefficients analysis_greybox_effective(int i) const { return greybox_coefs[i & 7]; }
+    float analysis_lamp_temperature(int lane = 0) const {
+        return (lane == 0) ? reference_lamp.temperature() : studio_lamp.temperature();
+    }
+    float analysis_stage_cap(int i) const { return C1[i & 7]; }
+    const VibeParams& analysis_vibe_params() const { return params; }
     float analysis_nonlinear_sample(float x, float drive, bool limiter, VibeOversampleState& state) {
         return limiter ? soft_clip_cubic_midpoint(x, state) : bjt_shape_midpoint(x, drive, state);
     }
@@ -1463,9 +1478,11 @@ private:
     ProcessingVariant processing_variant = ProcessingVariant::Studio;
     bool nominal_components = false;
     bool custom_optical_calibration = false;
+    float custom_optical_tolerance = 0.012f;
     float nonlinear_targets[4] = {};
 #if defined(VIBE_DESKTOP_ANALYSIS)
     bool analysis_no_auto_level = false, analysis_no_wet_comp = false;
+    bool analysis_freeze_modulation = false;
 #endif
 
     EffectLFO lfo;
@@ -2227,7 +2244,9 @@ inline void Vibe::init_vibes() {
     }
     for (int lane = 0; lane < 2; ++lane) {
         OpticalCalibration c = custom_optical_calibration ? reference_lamp.calibration() : OpticalCalibration{};
-        if (!custom_optical_calibration) {
+        if (custom_optical_calibration) {
+            c.tolerance = custom_optical_tolerance;
+        } else {
             c.lampAttack = params.tuning.lamp_attack_sec * 2.4f;
             c.lampRelease = params.tuning.lamp_release_sec * 1.75f;
             c.ldrCurve = 1.2f * clampf(params.tuning.ldr_curve / 7.6009f, 0.5f, 2.0f);
@@ -2321,6 +2340,9 @@ inline void Vibe::reset_audio_state(bool reset_lfo) {
 
     if (reset_lfo) {
         lfo.reseed(rng_seed ^ 0xA511E9B3u);
+#if defined(VIBE_DESKTOP_ANALYSIS)
+        analysis_freeze_modulation = false;
+#endif
     }
 
     // Reset should land on the static filter positions, not slew audibly from 0.
@@ -2584,59 +2606,64 @@ inline void Vibe::out(float *smpsl, float *smpsr, int frames) {
             smoothed_user.sat_out_trim = sat_trim_ramp.tick();
         }
 
-        float lfol = 0.0f, lfor = 0.0f;
-        // Optional drift embellishment stays in the LFO call to preserve RNG/order.
-        const bool reference = reference_variant || (optical_mode == OpticalMode::ReferenceOptical);
-        const OpticalTopology eff_topology = reference_variant ? OpticalTopology::SingleLampReference : optical_topology;
-        if (reference) {
-            const float a = optical_control_alpha;
-            optical_user.depth += a * (params.user.depth - optical_user.depth);
-            optical_user.lfo_rate_hz += a * (params.user.lfo_rate_hz - optical_user.lfo_rate_hz);
-            optical_user.lamp_lag += a * (params.user.lamp_lag - optical_user.lamp_lag);
-            optical_user.sweep_min += a * (params.user.sweep_min - optical_user.sweep_min);
-            optical_user.sweep_max += a * (params.user.sweep_max - optical_user.sweep_max);
-            optical_user.stereo_width += a * (params.user.stereo_width - optical_user.stereo_width);
-            optical_user.drift_amount += a * (params.user.drift_amount - optical_user.drift_amount);
-            optical_user.drift_rate_hz += a * (params.user.drift_rate_hz - optical_user.drift_rate_hz);
-            optical_user.tempo_sync = params.user.tempo_sync;
-            optical_user.tempo_bpm = params.user.tempo_bpm;
-            optical_user.tempo_division_beats = params.user.tempo_division_beats;
-            if ((sample_index % 32u) == 0u) {
-                reference_lamp.set_lag(optical_user.lamp_lag);
-                studio_lamp.set_lag(optical_user.lamp_lag);
-            }
-        }
-        auto reference_lfo_user = optical_user;
-        if (eff_topology == OpticalTopology::SingleLampReference) {
-            reference_lfo_user.stereo_width = 0.0f;
-            reference_lfo_user.drift_amount = 0.0f;
-        }
-        lfo.processSample(&lfol, &lfor, reference ? reference_lfo_user : smoothed_user, params.tuning,
-                          reference_variant ? LfoShape::Sine : params.lfo_shape, params.profile,
-                          drift_alpha, lfo_smoothing, inv_sample_rate, reference);
-
         const float depth = depth_ramp.tick();
         const float sweep_min = sweep_min_ramp.tick();
         const float sweep_max = sweep_max_ramp.tick();
-        if (!reference_variant && optical_mode == OpticalMode::LegacyOptical) {
-            process_legacy_optical(lfol, lfor, depth, sweep_min, sweep_max, ldr_curve_scale, ldr_coeff_alpha);
-        } else {
-            optical_frames[0] = reference_lamp.process_sample(lfo.phase_left(), lfol, optical_user.depth, optical_user.sweep_min, optical_user.sweep_max);
-            optical_frames[1] = eff_topology == OpticalTopology::SingleLampReference
-                ? optical_frames[0]
-                : studio_lamp.process_sample(lfo.phase_right(), lfor, optical_user.depth, optical_user.sweep_min, optical_user.sweep_max);
-            lamp_state_l = reference_lamp.temperature();
-            lamp_state_r = eff_topology == OpticalTopology::SingleLampReference ? lamp_state_l : studio_lamp.temperature();
-        }
+#if defined(VIBE_DESKTOP_ANALYSIS)
+        if (!analysis_freeze_modulation)
+#endif
+        {
+            float lfol = 0.0f, lfor = 0.0f;
+            // Optional drift embellishment stays in the LFO call to preserve RNG/order.
+            const bool reference = reference_variant || (optical_mode == OpticalMode::ReferenceOptical);
+            const OpticalTopology eff_topology = reference_variant ? OpticalTopology::SingleLampReference : optical_topology;
+            if (reference) {
+                const float a = optical_control_alpha;
+                optical_user.depth += a * (params.user.depth - optical_user.depth);
+                optical_user.lfo_rate_hz += a * (params.user.lfo_rate_hz - optical_user.lfo_rate_hz);
+                optical_user.lamp_lag += a * (params.user.lamp_lag - optical_user.lamp_lag);
+                optical_user.sweep_min += a * (params.user.sweep_min - optical_user.sweep_min);
+                optical_user.sweep_max += a * (params.user.sweep_max - optical_user.sweep_max);
+                optical_user.stereo_width += a * (params.user.stereo_width - optical_user.stereo_width);
+                optical_user.drift_amount += a * (params.user.drift_amount - optical_user.drift_amount);
+                optical_user.drift_rate_hz += a * (params.user.drift_rate_hz - optical_user.drift_rate_hz);
+                optical_user.tempo_sync = params.user.tempo_sync;
+                optical_user.tempo_bpm = params.user.tempo_bpm;
+                optical_user.tempo_division_beats = params.user.tempo_division_beats;
+                if ((sample_index % 32u) == 0u) {
+                    reference_lamp.set_lag(optical_user.lamp_lag);
+                    studio_lamp.set_lag(optical_user.lamp_lag);
+                }
+            }
+            auto reference_lfo_user = optical_user;
+            if (eff_topology == OpticalTopology::SingleLampReference) {
+                reference_lfo_user.stereo_width = 0.0f;
+                reference_lfo_user.drift_amount = 0.0f;
+            }
+            lfo.processSample(&lfol, &lfor, reference ? reference_lfo_user : smoothed_user, params.tuning,
+                              reference_variant ? LfoShape::Sine : params.lfo_shape, params.profile,
+                              drift_alpha, lfo_smoothing, inv_sample_rate, reference);
+
+            if (!reference_variant && optical_mode == OpticalMode::LegacyOptical) {
+                process_legacy_optical(lfol, lfor, depth, sweep_min, sweep_max, ldr_curve_scale, ldr_coeff_alpha);
+            } else {
+                optical_frames[0] = reference_lamp.process_sample(lfo.phase_left(), lfol, optical_user.depth, optical_user.sweep_min, optical_user.sweep_max);
+                optical_frames[1] = eff_topology == OpticalTopology::SingleLampReference
+                    ? optical_frames[0]
+                    : studio_lamp.process_sample(lfo.phase_right(), lfor, optical_user.depth, optical_user.sweep_min, optical_user.sweep_max);
+                lamp_state_l = reference_lamp.temperature();
+                lamp_state_r = eff_topology == OpticalTopology::SingleLampReference ? lamp_state_l : studio_lamp.temperature();
+            }
 #if !VIBE_DIAG_FREEZE_MODULATION
 #if VIBE_COEFF_UPDATE_PER_SAMPLE
-        modulate(mod_res_l, mod_res_r);
-#else
-        if (coeff_update_period == 1 || (sample_index % (uint32_t)coeff_update_period) == 0u) {
             modulate(mod_res_l, mod_res_r);
+#else
+            if (coeff_update_period == 1 || (sample_index % (uint32_t)coeff_update_period) == 0u) {
+                modulate(mod_res_l, mod_res_r);
+            }
+#endif
+#endif
         }
-#endif
-#endif
 
         const float feedback_knob = nonlinear_automation_active ? smoothed_user.feedback : fb_ramp.tick();
 #if VIBE_DIAG_DISABLE_FEEDBACK

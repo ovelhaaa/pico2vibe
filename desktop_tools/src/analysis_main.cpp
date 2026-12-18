@@ -547,12 +547,13 @@ void fft_inplace(std::vector<std::complex<float>>& a) {
 }
 
 float high_freq_ratio_db(const std::vector<float>& x, float split_hz) {
-    const size_t N = next_pow2(std::min<size_t>(x.size(), 65536));
-    if (N < 1024) return -120.0f;
+    const size_t n_win = std::min<size_t>(x.size(), 65536);
+    if (n_win < 2) return -120.0f;
+    const size_t N = std::max<size_t>(1024, next_pow2(n_win));
 
     std::vector<std::complex<float>> a(N, {0.0f, 0.0f});
-    for (size_t i = 0; i < N; ++i) {
-        const float w = 0.5f - 0.5f * std::cos(static_cast<float>(2.0 * kPi * static_cast<double>(i) / static_cast<double>(N - 1)));
+    for (size_t i = 0; i < n_win; ++i) {
+        const float w = 0.5f - 0.5f * std::cos(static_cast<float>(2.0 * kPi * static_cast<double>(i) / static_cast<double>(n_win - 1)));
         a[i] = std::complex<float>(x[i] * w, 0.0f);
     }
     fft_inplace(a);
@@ -980,7 +981,13 @@ RunConfig parse_args(int argc, char** argv) {
         } else if (arg == "--nominal-components") {
             cfg.nominal_components = true;
         } else if (arg == "--sample-rate") {
-            cfg.sample_rate_hz = static_cast<uint32_t>(std::stoul(next()));
+            const std::string val = next();
+            size_t idx = 0;
+            const double sr = std::stod(val, &idx);
+            if (idx != val.size() || !std::isfinite(sr) || sr < kMinVibeSampleRateHz || sr > kMaxVibeSampleRateHz) {
+                throw std::runtime_error("Sample rate invalido: " + val);
+            }
+            cfg.sample_rate_hz = static_cast<uint32_t>(std::llround(sr));
             g_sample_rate = cfg.sample_rate_hz;
         } else if (arg == "--optical") {
             auto mode = next();

@@ -119,7 +119,7 @@ StereoBuffer read_wav_file(const std::string& path) {
     while (pos + 8 <= data.size()) {
         const uint32_t chunk_size = read_u32_le(data, pos + 4);
         const size_t chunk_data_pos = pos + 8;
-        if (chunk_data_pos + chunk_size > data.size()) {
+        if (chunk_size > data.size() - chunk_data_pos) {
             throw std::runtime_error("Chunk WAV truncado");
         }
 
@@ -158,6 +158,9 @@ StereoBuffer read_wav_file(const std::string& path) {
     if (channels == 0 || channels > 2) {
         throw std::runtime_error("Suporta apenas WAV mono ou stereo");
     }
+    if (sample_rate == 0) {
+        throw std::runtime_error("Sample rate invalido no WAV (0 Hz)");
+    }
 
     if (!((audio_format == WAVE_FORMAT_PCM && (bits_per_sample == 16 || bits_per_sample == 24 || bits_per_sample == 32)) ||
           (audio_format == WAVE_FORMAT_IEEE_FLOAT && bits_per_sample == 32))) {
@@ -173,6 +176,7 @@ StereoBuffer read_wav_file(const std::string& path) {
     const size_t frame_count = data_size / block_align;
     StereoBuffer out;
     out.sample_rate = sample_rate;
+    out.source_channels = channels;
     out.left.resize(frame_count);
     out.right.resize(frame_count);
 
@@ -244,6 +248,10 @@ void write_wav_file_pcm16(const std::string& path, const StereoBuffer& buffer) {
         write_u16_le(out, static_cast<uint16_t>(li));
         write_u16_le(out, static_cast<uint16_t>(ri));
     }
+    out.flush();
+    if (!out) {
+        throw std::runtime_error("Falha ao gravar WAV PCM16: " + path);
+    }
 }
 
 void write_wav_file_float32(const std::string& path, const StereoBuffer& buffer) {
@@ -288,5 +296,9 @@ void write_wav_file_float32(const std::string& path, const StereoBuffer& buffer)
         const float r = std::isfinite(buffer.right[i]) ? std::max(-1.0f, std::min(1.0f, buffer.right[i])) : 0.0f;
         write_f32_le(out, l);
         write_f32_le(out, r);
+    }
+    out.flush();
+    if (!out) {
+        throw std::runtime_error("Falha ao gravar WAV float32: " + path);
     }
 }

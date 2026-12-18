@@ -1,6 +1,9 @@
 # M5.6 — Controlled A/B Audio Comparison & Listening Protocol
 
 > [!NOTE]
+> **M5.1 Update**: Sample-rate propagation (`8..384 kHz`), bounded zero-padded FFT handling, single-manifest Candidate B defaults, true frozen-modulation impulse responses, sideband-separated distortion metrics, ITU-R BS.1770-4 loudness + RMS-fallback matching, `desktop_tools/user_audio/` support, and the offline Web Audio A/B UI (`desktop_tools/listening/index.html`) are documented in [m5-1-listening-guide.md](m5-1-listening-guide.md) and [m5-1-validation-hardening.md](m5-1-validation-hardening.md).
+
+> [!NOTE]
 > Automated objective rendering and listening-pack generation were completed and verified, **but no human listening audition was performed in this session**. No perceptual superiority claim is made.
 
 ## 1. Test Material & Asset Hygiene

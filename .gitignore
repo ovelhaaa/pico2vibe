@@ -23,3 +23,11 @@ __pycache__/
 
 # Optional local dry DI recordings for offline listening comparison
 /local_di_audio/
+/desktop_tools/user_audio/*.wav
+/desktop_tools/user_audio/*.WAV
+/desktop_tools/user_audio/*.flac
+/desktop_tools/user_audio/*.aif
+/desktop_tools/user_audio/*.aiff
+/desktop_tools/user_audio/*.mp3
+/desktop_tools/user_audio/*.ogg
+*.zip

@@ -280,24 +280,42 @@ Time-varying difference/HF metrics are broadband residuals, not alias.
 not a simulation of the complete nonlinear loop. Full methods and decision:
 [report](../docs/m3-1-low-latency-antialiasing.md).
 
-## M5 scientific calibration and reference tools
+## M5 & M5.1 scientific calibration, validation, and listening tools
 
-M5 keeps Studio as the default processing variant across dsp_validate and
-nalysis_main while adding explicit --variant studio|reference,
---nominal-components, and --sample-rate options for controlled scientific
-evaluation without changing production defaults:
+M5 & M5.1 keep `Studio` as the default processing variant across `dsp_validate`
+(`src/analysis_main.cpp`) and `univibe_cli`, while adding explicit `--variant
+studio|reference`, `--nominal-components`, and `--sample-rate` options for
+controlled scientific evaluation without altering production defaults.
 
-`
-build/m5/desktop_after/optical_id_tool m21-grid > build/m5/m21_grid.csv
-python desktop_tools/scripts/m5_optical_id.py --tool build/m5/desktop_after/optical_id_tool.exe --out-dir docs/regression/m5
-build/m5/desktop_after/notch_branch_analysis --out-summary docs/regression/m5/notch-branch-summary.csv --out-compare docs/regression/m5/reference-vs-studio.csv --out-traces build/m5/notch_traces.csv
-build/m5/desktop_after/m5_audio_compare --out-csv docs/regression/m5/audio-comparison.csv
-python desktop_tools/scripts/generate_listening_pack.py --tool build/m5/desktop_after/m5_audio_compare.exe --out-dir build/m5/listening_pack --blind
-python desktop_tools/scripts/plot_m5.py --reg-dir docs/regression/m5 --traces build/m5/notch_traces.csv
-`
+```powershell
+# 1. Configure & build desktop tools (with optional bounds assertions / sanitizers)
+cmake -S desktop_tools -B build/m5-1/desktop -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/m5-1/desktop --parallel 4
+ctest --test-dir build/m5-1/desktop --output-on-failure
 
-Optional user-supplied dry DI audio files may be placed in /local_di_audio/
-(ignored by Git via .gitignore). Invalid or truncated audio fixtures (such as
-the 2-byte desktop_tools/test_audio/chords.wav) are explicitly flagged and
-skipped rather than silently processed. See
-[M5 scientific summary](../docs/m5-scientific-summary.md).
+# Bounds-checked build (-D_GLIBCXX_ASSERTIONS on GCC/Clang):
+cmake -S desktop_tools -B build/m5-1/desktop_bounds -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DPICO2VIBE_ENABLE_BOUNDS_CHECK=ON
+cmake --build build/m5-1/desktop_bounds --parallel 4
+ctest --test-dir build/m5-1/desktop_bounds --output-on-failure
+
+# 2. Authoritative calibration manifest, sensitivity & 6-candidate ablation
+build/m5-1/desktop/optical_id_tool --mode ablation --ablation-csv docs/regression/m5-1/calibration-ablation.csv --trajectory-csv docs/regression/m5-1/optical-trajectory-comparison.csv
+build/m5-1/desktop/optical_id_tool --mode manifest-only --export-manifest desktop_tools/calibrations/optical_calibrations.json
+
+# 3. Complete-cycle Domain A/B notch tracking & cycle coverage
+build/m5-1/desktop/notch_branch_analysis --out-summary docs/regression/m5-1/notch-branch-summary.csv --out-confidence docs/regression/m5-1/notch-tracking-confidence.csv --out-coverage docs/regression/m5-1/cycle-coverage-before-after.csv --out-traces build/m5-1/notch_traces.csv
+
+# 4. Native-rate A/B comparison, frozen IR, sideband-separated distortion & blind listening pack
+build/m5-1/desktop/m5_audio_compare --out-csv docs/regression/m5-1/audio-comparison.csv --levels-csv docs/regression/m5-1/listening-levels.csv --frozen-csv docs/regression/m5-1/frozen-response.csv --spectral-csv docs/regression/m5-1/spectral-measurement-validation.csv
+python desktop_tools/scripts/generate_listening_pack.py --exe build/m5-1/desktop/m5_audio_compare.exe --out-dir build/m5-1/listening_pack --blind --seed 42 --zip
+```
+
+Optional user-supplied dry DI WAV recordings may be placed under
+`desktop_tools/user_audio/` (ignored by Git via `.gitignore`) or passed via
+`--in-dir` / `--user-di-dir`. Open `desktop_tools/listening/index.html` in a
+local browser for sample-aligned Web Audio blind switching, Raw vs Level-Matched
+comparisons, loop selection, and JSON evaluation export.
+
+See [M5.1 validation hardening](../docs/m5-1-validation-hardening.md),
+[M5.1 calibration ablation](../docs/m5-1-calibration-ablation.md), and
+[M5.1 listening guide](../docs/m5-1-listening-guide.md).

@@ -1,0 +1,12 @@
+metric,category,m5_value,m5_1_value,delta,unit,notes
+coeff_update_4stages,cpu_ns_per_update,42.0050,41.4250,-1.38%,ns,3 alternating runs median (-O3 x64)
+studio_standard_ref_opt,cpu_ns_per_sample,383.5610,383.4330,-0.03%,ns,3 alternating runs median (-O3 x64)
+studio_high_ref_opt,cpu_ns_per_sample,583.2850,585.9380,+0.45%,ns,3 alternating runs median (-O3 x64)
+reference_standard,cpu_ns_per_sample,188.6980,191.4120,+1.44%,ns,3 alternating runs median (-O3 x64)
+reference_high,cpu_ns_per_sample,365.8250,368.8660,+0.83%,ns,3 alternating runs median (-O3 x64)
+sizeof_OpticalModel,memory_bytes,1816,1816,0,B,Zero M5.1 change
+sizeof_Vibe_production,memory_bytes,6224,6232,8,B,Added float custom_optical_tolerance only
+sizeof_Vibe_PICO_ON_DEVICE,memory_bytes,6176,6176,0,B,ARM/desktop struct comparison (-DPICO_ON_DEVICE=1)
+sizeof_Vibe_VIBE_DESKTOP_ANALYSIS,memory_bytes,6960,6968,8,B,Includes analysis_freeze_modulation bool in tail padding
+rp2350_elf_bss,firmware_bytes,11432,11436,+4,B,arm-none-eabi-size Release static RAM
+rp2350_elf_text,firmware_bytes,98416,98568,+152,B,arm-none-eabi-size Release flash

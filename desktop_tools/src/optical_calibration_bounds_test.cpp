@@ -1,5 +1,6 @@
 #include "dsp/optical_model.hpp"
 #include "dsp/vibe_core.hpp"
+#include "optical_calibrations.hpp"
 
 #include <array>
 #include <cmath>
@@ -32,10 +33,7 @@ int main() {
         }
 
         // 2. Monotonicity & bounds across normal & candidate calibrations across sample rates
-        OpticalCalibration cand_b = nom;
-        cand_b.lampBias = 0.53f;
-        cand_b.intensityBias = 0.06f;
-        cand_b.regionPower = 2.4f;
+        const OpticalCalibration cand_b = pico2vibe_cal::get_optical_calibration("cand_b_m5", true);
         for (float sr : {44100.0f, 48000.0f, 96000.0f, 192000.0f}) {
             OpticalModel ref;
             ref.prepare(sr);
@@ -64,6 +62,14 @@ int main() {
         v2.set_optical_calibration(with_tol);
         require(v1.optical_frame(0).resistance[0] == v2.optical_frame(0).resistance[0],
                 "Nominal Vibe leaked seed tolerance via set_optical_calibration");
+
+        // 4. Preserving requested tolerance when nominal mode toggles true -> false
+        v1.set_nominal_components(false);
+        v2.set_nominal_components(false);
+        require(v1.optical_calibration().tolerance == with_tol.tolerance,
+                "Disabling nominal mode lost requested custom calibration tolerance");
+        require(v1.optical_frame(0).resistance[0] != v2.optical_frame(0).resistance[0],
+                "Disabling nominal mode did not restore per-seed tolerance dispersion");
 
         std::cout << "optical_calibration_bounds_test passed\n";
         return EXIT_SUCCESS;

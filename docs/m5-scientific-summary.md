@@ -17,7 +17,7 @@ This milestone establishes an internal, selectable `ProcessingVariant::Reference
 | **3. Independently Derived Analytical Results** | Double-precision continuous-time `s`-domain derivation of the asymmetrical RC lattice (`greybox_analog_reference_test`), bilinear prewarp/Bode error decomposition, Jacobian singular values `[9.8852, 0.1290, 0.0058, 0.0001]` for aggregate-mean optimization. | Independently derived from circuit transfer equations in `desktop_tools/src/greybox_analog_reference_test.cpp` and `desktop_tools/scripts/m5_optical_id.py`. |
 | **4. Controlled Simulation Results** | 14x11 and 14x10 optical sweeps (`optical_id_tool`), finite-difference parameter sensitivities, 4-stage cascade clamp deltas, multi-branch notch tracking (`notch_branch_analysis`), controlled synthetic A/B metrics (`m5_audio_compare`), Studio vs M4.1 bit-identical regression (`192` WAV renders), CPU/memory benchmarks. | Directly executed and measured on M5 C++ code; dependent on the repository model assumptions. |
 | **5. Calibration Hypotheses** | `Cand_B_StudioWin`, `Cand_C1_StudioWin`, `Cand_C2_AltStart`, `Cand_D_CdS_Raw/Fit` tested on `0.58..0.98` and `0.00..1.00` sweep windows. | Evaluated offline against aggregate DAFx-19 constraints (`source-constraints.csv`); non-unique because only 4 aggregate means are available (`rank << dof`). |
-| **6. Musical & Safeguarding Choices** | `Studio` stereo lamp offset, Drift, stereo width/focus, wet energy compensation, adaptive auto-level, creative global feedback, hiss/tone/clarity, and shared `20 Hz` / `12 kHz` / `15 kOhm` numerical/musical clamps. | Intentionally preserved in `Studio`; isolated or omitted in raw `Reference` (with external `VibeOutputConditioner` safety selectable separately). |
+| **6. Musical & Safeguarding Choices** | `Studio` stereo lamp offset, Drift, stereo width/focus, wet energy compensation, adaptive auto-level, creative global feedback, hiss/tone/clarity, and shared `20 Hz` / `12 kHz` / `VIBE_470PF_MAX_CORNER_HZ = 15000 Hz` (~`17.88 kOhm` Stage 3 LDR floor) numerical/musical clamps. | Intentionally preserved in `Studio`; isolated or omitted in raw `Reference` (with external `VibeOutputConditioner` safety selectable separately). |
 | **7. Remaining Uncertainties** | Exact DAFx-19 speed panel Hz values, exact potentiometer resistance-to-intensity taper, trajectory weighting/sample counts, raw hardware time-domain LDR curves, subjective listening preference (no human listening performed). | Cannot be resolved without direct access to the DAFx-19 PDF/dataset and physical hardware bench measurements. |
 
 ---
@@ -32,7 +32,7 @@ This milestone establishes an internal, selectable `ProcessingVariant::Reference
 - Away from clamps, production `float` bilinear coefficients using `vibe_fast_tan()` match the independently derived double-precision bilinear analog reference within **< 0.0094 dB** magnitude error across tested resistance values (`10 kOhm` to `4.7 MOhm`) and sample rates (`44.1`–`192 kHz`).
 - **Intentional clamps dominate model deviation from the continuous-time analog RC prototype**:
   - **20 Hz lower corner-frequency floor** (`clamp_reason = 20hz_floor`): Affects Stage 2 (`220 nF`) across its nominal operating region (`>= 47 kOhm`, including `pub_mean = 233 kOhm` where analog `fc = 3.713 Hz`), introducing up to **1.737 dB magnitude / 57.69 deg phase** delta at `pub_mean` and **1.837 dB / 72.59 deg** at `pub_max = 2.59 MOhm`. Also clamps Stage 1 (`15 nF`) above `1 MOhm` (`3.85 Hz` analog at `2.79 MOhm`) and Stage 4 (`4.7 nF`) at `4.16 MOhm` (`8.17 Hz` analog).
-  - **12 kHz ceiling + 15 kOhm resistance floor** (`r_floor_and_12k_ceiling`): Affects Stage 3 (`470 pF`) at low resistances (`<= 22 kOhm`; at `pub_min = 7.69 kOhm`, analog `fc = 27.34 kHz` is clamped to `11.88 kHz` at `44.1 kHz` and `11.99 kHz` at `96 kHz`), shifting the upper chorus notch cancellation by **`-2.616` octaves** (`44.1 kHz`) / **`-0.743` octaves** (`96 kHz`).
+  - **12 kHz ceiling + `VIBE_470PF_MAX_CORNER_HZ = 15000 Hz` (`17,875.17 Ohm` derived LDR floor; `23,532.22 Ohm` effective floor at `12 kHz` clamp using `C_eq = 469.78 pF`)**: Affects Stage 3 (`470 pF`) at low resistances (`<= 23.5 kOhm`; at `pub_min = 7.69 kOhm`, analog `fc = 27.34 kHz` is clamped to `11.88 kHz` at `44.1 kHz` and `11.99 kHz` at `96 kHz`), shifting the upper chorus notch cancellation by **`-2.616` octaves** (`44.1 kHz`) / **`-0.743` octaves** (`96 kHz`).
   - **Bilinear warping without clamps**: Significant only near Nyquist at `44.1`/`48 kHz` on Stage 3 `7.69 kOhm` (`27.34 kHz -> 21.83 kHz` at `44.1 kHz`).
 
 ### 3.3 Optical Model Identification ([m5-optical-identification.md](m5-optical-identification.md), [calibration-objectives.csv](regression/m5/calibration-objectives.csv))
@@ -96,25 +96,29 @@ Only **after** an M5.1/hardware-verification gate: (a) direct hardware time-doma
 
 ---
 
-## 5. Reproduction Commands
+# M5.1 Update Notice (Validation Hardening):
+> For corrected sample-rate/bounds handling, single-source calibration manifest (`optical_calibrations.json`), complete-cycle notch scheduling, factorial optical ablation, sideband-separated distortion metrics, and blind listening tooling, see [m5-1-validation-hardening.md](m5-1-validation-hardening.md), [m5-1-calibration-ablation.md](m5-1-calibration-ablation.md), and [m5-1-listening-guide.md](m5-1-listening-guide.md). Note that M5 metrics above at `4.0 Hz` notch tracking (`55.7%` cycle coverage), moving `Reference` THD/IMD (sideband contamination), and external non-44.1 kHz / short-WAV `m5_audio_compare` metrics were superseded in M5.1.
+
+## 5. Reproduction Commands (Updated M5.1 Flags)
 
 ```powershell
-# 1. Desktop configure, build & full CTest suite (21/21)
-cmake -S desktop_tools -B build/m5/desktop_after -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build/m5/desktop_after --parallel 4
-ctest --test-dir build/m5/desktop_after --output-on-failure -V *>&1 | Tee-Object -FilePath docs/regression/m5/core-tests.log
+# 1. Desktop configure, build & full CTest suite (30/30)
+cmake -S desktop_tools -B build/m5-1/desktop -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/m5-1/desktop --parallel 4
+ctest --test-dir build/m5-1/desktop --output-on-failure
 
-# 2. Optical grid reproduction, sensitivity & bounded calibration
-python desktop_tools/scripts/m5_optical_id.py --tool build/m5/desktop_after/optical_id_tool.exe --out-dir docs/regression/m5
+# 2. Optical grid reproduction, sensitivity & ablation
+build/m5-1/desktop/optical_id_tool --mode m21-grid > build/m5-1/m21_grid.csv
+python desktop_tools/scripts/m5_optical_id.py --tool build/m5-1/desktop/optical_id_tool.exe --out-dir build/m5-1/optics_id
 
 # 3. Grey-box analog validation & individual notch branch analysis
-build/m5/desktop_after/greybox_analog_reference_test docs/regression/m5
-build/m5/desktop_after/notch_branch_analysis --out-summary docs/regression/m5/notch-branch-summary.csv --out-compare docs/regression/m5/reference-vs-studio.csv --out-traces build/m5/notch_traces.csv
+build/m5-1/desktop/greybox_analog_reference_test docs/regression/m5
+build/m5-1/desktop/notch_branch_analysis --out-summary docs/regression/m5-1/notch-branch-summary.csv --out-confidence docs/regression/m5-1/notch-tracking-confidence.csv --out-coverage docs/regression/m5-1/cycle-coverage-before-after.csv --out-traces build/m5-1/notch_traces.csv
 
 # 4. Controlled A/B comparison, blind listening pack & plots
-build/m5/desktop_after/m5_audio_compare --out-csv docs/regression/m5/audio-comparison.csv
-python desktop_tools/scripts/generate_listening_pack.py --tool build/m5/desktop_after/m5_audio_compare.exe --out-dir build/m5/listening_pack --blind
-python desktop_tools/scripts/plot_m5.py --reg-dir docs/regression/m5 --traces build/m5/notch_traces.csv
+build/m5-1/desktop/m5_audio_compare --out-csv docs/regression/m5-1/audio-comparison.csv --levels-csv docs/regression/m5-1/listening-levels.csv --frozen-csv docs/regression/m5-1/frozen-response.csv --spectral-csv docs/regression/m5-1/spectral-measurement-validation.csv
+python desktop_tools/scripts/generate_listening_pack.py --exe build/m5-1/desktop/m5_audio_compare.exe --out-dir build/m5-1/listening_pack --blind --seed 42
+python desktop_tools/scripts/plot_m5_1.py
 
 # 5. JUCE VST3 build, JUCE tests & pluginval (strictness 8)
 cmake -S . -B build/m5/vst -G Ninja -DCMAKE_BUILD_TYPE=Release -DPICO2VIBE_BUILD_FIRMWARE=OFF -DPICO2VIBE_BUILD_JUCE_PLUGIN=ON -DBUILD_TESTING=ON -DPICO2VIBE_JUCE_DIR=C:/progs/vst/te2350/build/te2350-vst-ninja-net/_deps/juce-src

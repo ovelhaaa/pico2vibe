@@ -6,6 +6,7 @@ objective evaluation runs the exact C++ OpticalModel + EffectLFO code.
 Usage: python desktop_tools/scripts/m5_optical_id.py BUILD_OPTICAL_ID_TOOL OUT_DIR
 """
 import csv
+import json
 import math
 from pathlib import Path
 import subprocess
@@ -17,27 +18,42 @@ PAPER_MEAN = np.array([405000.0, 233000.0, 290000.0, 240000.0])
 PAPER_MIN = np.array([12700.0, 6860.0, 7690.0, 6220.0])
 PAPER_MAX = np.array([2790000.0, 2590000.0, 3320000.0, 4160000.0])
 
-# Baseline ClassicChorus M4.1 vector:
-# [lampAttack, lampRelease, lampGamma, lampBias, intensityBias, lampDrive,
-#  ldrAttack, ldrRelease, ldrCurve, regionPower, sweepMin, sweepMax, cdsFlag, cell0Sens, cell0Resp, tol]
-BASELINE = {
-    "lampAttack": 0.0288,
-    "lampRelease": 0.0868,
-    "lampGamma": 1.5,
-    "lampBias": 0.42,
-    "intensityBias": 0.04,
-    "lampDrive": 1.0,
-    "ldrAttack": 0.003,
-    "ldrRelease": 0.012,
-    "ldrCurve": 1.2,
-    "regionPower": 3.5,
-    "sweepMin": 0.58,
-    "sweepMax": 0.98,
-    "cdsFlag": 0,
-    "cell0Sens": 1.0,
-    "cell0Resp": 1.0,
-    "tol": 0.0,
-}
+MANIFEST_PATH = Path(__file__).resolve().parents[1] / "calibrations" / "optical_calibrations.json"
+
+
+def load_manifest_candidates(manifest_path: Path = MANIFEST_PATH) -> dict:
+    if not manifest_path.exists():
+        raise FileNotFoundError(
+            f"Missing calibration manifest {manifest_path}; run optical_id_tool --mode manifest-only --export-manifest {manifest_path}"
+        )
+    data = json.loads(manifest_path.read_text(encoding="utf-8"))
+    return {entry["candidate_id"]: entry for entry in data["candidates"]}
+
+
+def candidate_to_eval_dict(entry: dict, tol_override: float = 0.0) -> dict:
+    p = entry["parameters"]
+    dom = entry["fitting_domain"]
+    return {
+        "lampAttack": float(p["lampAttack"]),
+        "lampRelease": float(p["lampRelease"]),
+        "lampGamma": float(p["lampGamma"]),
+        "lampBias": float(p["lampBias"]),
+        "intensityBias": float(p["intensityBias"]),
+        "lampDrive": float(p["lampDrive"]),
+        "ldrAttack": float(p["ldrAttack"]),
+        "ldrRelease": float(p["ldrRelease"]),
+        "ldrCurve": float(p["ldrCurve"]),
+        "regionPower": float(p["regionPower"]),
+        "sweepMin": float(dom["sweep_min"]),
+        "sweepMax": float(dom["sweep_max"]),
+        "cdsFlag": 0,
+        "cell0Sens": 1.0,
+        "cell0Resp": 1.0,
+        "tol": tol_override,
+    }
+
+
+BASELINE = candidate_to_eval_dict(load_manifest_candidates()["cand_a_m41"], tol_override=0.0)
 
 ORDER = [
     "lampAttack", "lampRelease", "lampGamma", "lampBias", "intensityBias", "lampDrive",
@@ -202,7 +218,7 @@ def score_candidate(res: dict, vec: np.ndarray, ref_vec: np.ndarray, scales: np.
     }
 
 
-def optimize_subset(ev: CppOpticalEvaluator, names: list, x0: np.ndarray, lb: np.ndarray, ub: np.ndarray,
+def optimize_subset(ev: CppOpticalEvaluator, names: list, x0: np.ndarray, x_ref: np.ndarray, lb: np.ndarray, ub: np.ndarray,
                     fixed_overrides: dict, scales: np.ndarray, reg_weight: float = 0.05):
     def unpack(x):
         d = dict(BASELINE)
@@ -219,24 +235,34 @@ def optimize_subset(ev: CppOpticalEvaluator, names: list, x0: np.ndarray, lb: np
         # Soft plausibility: preserve healthy excursion >= 0.55 at 0.2 Hz & keep min R reasonably close to Table 1
         e_exc = max(0.0, 0.55 - r["slow_exc"]) * 2.0
         e_min = 0.15 * np.maximum(0.0, np.log(r["min"] / (2.0 * PAPER_MIN)))
-        e_reg = reg_weight * (x - x0) / scales
+        e_reg = reg_weight * (x - x_ref) / scales
         return np.concatenate([e_mean, [e_exc], e_min, e_reg])
 
-    res = least_squares(residual, x0, bounds=(lb, ub), diff_step=2e-3, max_nfev=45, xtol=5e-4, ftol=5e-4)
+    res = least_squares(residual, x0, bounds=(lb, ub), diff_step=1e-3, max_nfev=80, xtol=1e-6, ftol=1e-6)
     return res.x, unpack(res.x)
 
 
 def main():
-    if len(sys.argv) != 3:
+    import argparse
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("pos_args", nargs="*", help="EXE OUT_DIR")
+    ap.add_argument("--exe", "--tool", dest="exe_flag", default=None)
+    ap.add_argument("--out-dir", dest="out_flag", default=None)
+    ns = ap.parse_args()
+    if ns.exe_flag and ns.out_flag and not ns.pos_args:
+        exe = Path(ns.exe_flag)
+        out_dir = Path(ns.out_flag)
+    elif len(ns.pos_args) == 2 and not ns.exe_flag and not ns.out_flag:
+        exe = Path(ns.pos_args[0])
+        out_dir = Path(ns.pos_args[1])
+    else:
         raise SystemExit(__doc__)
-    exe = Path(sys.argv[1])
-    out_dir = Path(sys.argv[2])
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    # Fast C++ OpticalModel search rate (4410 Hz, still >10x finer than 3 ms LDR tau);
-    # sensitivity evaluated at 11025 Hz and ALL final candidates verified at exact 44100 Hz.
+    # Search at 11025 Hz (strictly within OpticalModel's supported [8000..384000] Hz range,
+    # exact 1/4 of 44100 Hz); verify all candidates at exact 44100 Hz.
     ev_sens = CppOpticalEvaluator(exe, sample_rate=11025)
-    ev_search = CppOpticalEvaluator(exe, sample_rate=4410)
+    ev_search = CppOpticalEvaluator(exe, sample_rate=11025)
     ev = CppOpticalEvaluator(exe, sample_rate=44100)
     try:
         run_sensitivity(ev_sens, out_dir / "optical-sensitivity.csv")
@@ -248,10 +274,10 @@ def main():
             sc = score_candidate(res, reg_vec, ref_vec, scales)
             candidates.append([
                 cid, desc, domain,
-                f"{d_cal['lampAttack']:.5f}", f"{d_cal['lampRelease']:.5f}", f"{d_cal['lampGamma']:.4f}",
-                f"{d_cal['lampBias']:.4f}", f"{d_cal['intensityBias']:.4f}", f"{d_cal['lampDrive']:.4f}",
-                f"{d_cal['ldrAttack']:.5f}", f"{d_cal['ldrRelease']:.5f}", f"{d_cal['ldrCurve']:.4f}",
-                f"{d_cal['regionPower']:.4f}", str(int(d_cal['cdsFlag'])),
+                f"{d_cal['lampAttack']:.8f}", f"{d_cal['lampRelease']:.8f}", f"{d_cal['lampGamma']:.8f}",
+                f"{d_cal['lampBias']:.8f}", f"{d_cal['intensityBias']:.8f}", f"{d_cal['lampDrive']:.8f}",
+                f"{d_cal['ldrAttack']:.8f}", f"{d_cal['ldrRelease']:.8f}", f"{d_cal['ldrCurve']:.8f}",
+                f"{d_cal['regionPower']:.8f}", str(int(d_cal['cdsFlag'])),
                 f"{d_cal['sweepMin']:.2f}", f"{d_cal['sweepMax']:.2f}"
             ])
             obj_rows.append([
@@ -274,28 +300,47 @@ def main():
                d_a_full, ev.eval_dict(d_a_full))
 
         # Candidate B: Minimal operating-region adjustment (bias, intensityBias, lampDrive, regionPower)
+        manifest = load_manifest_candidates()
         b_names = ["lampBias", "intensityBias", "lampDrive", "regionPower"]
-        b_x0 = np.array([0.42, 0.04, 1.0, 3.5])
+        b_x0 = np.array([BASELINE[k] for k in b_names])
         b_lb = np.array([0.35, -0.15, 0.70, 1.2])
         b_ub = np.array([0.70, 0.15, 1.0, 5.0])
         b_scales = np.array([0.15, 0.10, 0.15, 1.5])
+
+        # M5 published Cand B loaded from authoritative manifest
+        d_b_m5 = candidate_to_eval_dict(manifest["cand_b_m5"], tol_override=0.0)
+        record("Cand_B_M5", "M5 Candidate B (0.024/0.070 thermal + published operating fit)", "studio_window_0.58_0.98",
+               d_b_m5, ev.eval_dict(d_b_m5),
+               np.array([d_b_m5[k] for k in b_names]), b_x0, b_scales)
+
+        # Corrected search-rate refit with 0.024/0.070 thermal
         b_opt_studio, d_b_studio = optimize_subset(
-            ev_search, b_names, b_x0, b_lb, b_ub,
+            ev_search, b_names, b_x0, b_x0, b_lb, b_ub,
             {"lampAttack": 0.024, "lampRelease": 0.070, "sweepMin": 0.58, "sweepMax": 0.98},
             b_scales, reg_weight=0.04
         )
-        record("Cand_B_StudioWin", "Minimal operating-point fit (bias/region) on Studio 0.58..0.98", "studio_window_0.58_0.98",
+        record("Cand_B_CorrectedRate", "Operating-point fit (0.024/0.070) searched at 11025 Hz", "studio_window_0.58_0.98",
                d_b_studio, ev.eval_dict(d_b_studio), b_opt_studio, b_x0, b_scales)
 
+        # M5.1G Constrained B_REFIT: preserve Candidate A thermal constants (0.0288 / 0.0868)
+        b_refit_opt, d_b_refit = optimize_subset(
+            ev_search, b_names, b_x0, b_x0, b_lb, b_ub,
+            {"lampAttack": 0.0288, "lampRelease": 0.0868, "sweepMin": 0.58, "sweepMax": 0.98},
+            b_scales, reg_weight=0.04
+        )
+        record("Cand_B_Refit", "Constrained operating-region refit preserving Cand A thermal (0.0288/0.0868)", "studio_window_0.58_0.98",
+               d_b_refit, ev.eval_dict(d_b_refit), b_refit_opt, b_x0, b_scales)
+        print("B_REFIT exact params:", {k: float(d_b_refit[k]) for k in b_names})
+
         b_opt_full, d_b_full = optimize_subset(
-            ev_search, b_names, np.array([0.50, 0.04, 1.0, 2.5]), b_lb, b_ub,
+            ev_search, b_names, np.array([0.50, 0.04, 1.0, 2.5]), b_x0, b_lb, b_ub,
             {"lampAttack": 0.024, "lampRelease": 0.070, "sweepMin": 0.0, "sweepMax": 1.0},
             b_scales, reg_weight=0.04
         )
         record("Cand_B_FullSpan", "Minimal operating-point fit (bias/region) on Reference 0.00..1.00", "full_span_0.00_1.00",
                d_b_full, ev.eval_dict(d_b_full), b_opt_full, b_x0, b_scales)
 
-        # Candidate C: Multi-parameter physical calibration with 2 starts to quantify underdetermination
+        # Candidate C: Multi-parameter physical calibration with 2 starts & FIXED c_ref regularization center
         c_names = ["lampAttack", "lampRelease", "lampGamma", "lampBias", "intensityBias",
                    "ldrAttack", "ldrRelease", "ldrCurve", "regionPower"]
         c_ref = np.array([0.024, 0.070, 1.5, 0.46, 0.04, 0.003, 0.012, 1.2, 3.0])
@@ -304,7 +349,7 @@ def main():
         c_scales = np.array([0.015, 0.040, 0.5, 0.15, 0.10, 0.004, 0.012, 0.6, 1.2])
 
         c_opt1, d_c1 = optimize_subset(
-            ev_search, c_names, c_ref, c_lb, c_ub,
+            ev_search, c_names, c_ref, c_ref, c_lb, c_ub,
             {"sweepMin": 0.58, "sweepMax": 0.98, "lampDrive": 1.0}, c_scales, reg_weight=0.06
         )
         record("Cand_C1_StudioWin", "Bounded multi-param calibration (Start 1) on 0.58..0.98", "studio_window_0.58_0.98",
@@ -312,10 +357,10 @@ def main():
 
         c_start2 = np.array([0.018, 0.090, 1.8, 0.56, 0.08, 0.005, 0.018, 0.95, 2.2])
         c_opt2, d_c2 = optimize_subset(
-            ev_search, c_names, c_start2, c_lb, c_ub,
+            ev_search, c_names, c_start2, c_ref, c_lb, c_ub,
             {"sweepMin": 0.58, "sweepMax": 0.98, "lampDrive": 1.0}, c_scales, reg_weight=0.06
         )
-        record("Cand_C2_AltStart", "Bounded multi-param calibration (Start 2, demonstrates non-uniqueness)", "studio_window_0.58_0.98",
+        record("Cand_C2_AltStart", "Bounded multi-param calibration (Start 2, shared reg center c_ref)", "studio_window_0.58_0.98",
                d_c2, ev.eval_dict(d_c2), c_opt2, c_ref, c_scales)
 
         # Candidate D: Alternative CdS linear conductance power law G(b)=Gd+(Gl-Gd)*b^p
@@ -324,7 +369,7 @@ def main():
                d_raw, ev.eval_dict(d_raw))
 
         d_opt, d_cds_opt = optimize_subset(
-            ev_search, b_names, np.array([0.42, 0.04, 1.0, 3.5]), b_lb, b_ub,
+            ev_search, b_names, np.array([0.42, 0.04, 1.0, 3.5]), b_x0, b_lb, b_ub,
             {"lampAttack": 0.024, "lampRelease": 0.070, "sweepMin": 0.58, "sweepMax": 0.98, "cdsFlag": 1},
             b_scales, reg_weight=0.04
         )
@@ -353,7 +398,7 @@ def main():
             ])
             w.writerows(obj_rows)
 
-        print(f"Completed M5.3 sensitivity & calibration ({ev_sens.eval_count} sens @ 11025 Hz, {ev_search.eval_count} search @ 4410 Hz, {ev.eval_count} verify @ 44100 Hz)")
+        print(f"Completed M5.1 sensitivity & calibration ({ev_sens.eval_count} sens @ 11025 Hz, {ev_search.eval_count} search @ 11025 Hz, {ev.eval_count} verify @ 44100 Hz)")
     finally:
         ev_sens.close()
         ev_search.close()

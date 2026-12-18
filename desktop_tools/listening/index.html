@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>pico2vibe M5.1 — Offline Listening Comparison</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>pico2vibe M5.1 — Offline Listening Comparison</h1>
+      <p class="subtitle">Local Web Audio A/B switcher with synchronized playback clock and blind scoring. Zero uploads.</p>
+    </div>
+    <div class="badge-row">
+      <span id="modeBadge" class="badge badge-blind">Blind Mode</span>
+      <span id="gainBadge" class="badge">Level-Matched</span>
+      <span id="srBadge" class="badge">SR: --</span>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="panel loader-panel">
+      <h2>1. Load Local Listening Pack</h2>
+      <div class="row wrap gap">
+        <label class="file-btn">
+          <span>Select Listening Pack Folder</span>
+          <input id="packFolderInput" type="file" webkitdirectory directory multiple>
+        </label>
+        <div class="field-inline">
+          <label for="signalSelect">Signal:</label>
+          <select id="signalSelect" disabled></select>
+        </div>
+        <div class="field-inline">
+          <label>Gain Mode:</label>
+          <div class="segmented" role="group" aria-label="Gain mode">
+            <button id="btnGainMatched" type="button" class="seg-btn active" disabled>Level-Matched</button>
+            <button id="btnGainRaw" type="button" class="seg-btn" disabled>Raw</button>
+          </div>
+        </div>
+        <button id="btnRevealKey" type="button" class="btn secondary" disabled>Reveal Identities</button>
+      </div>
+      <p id="statusLine" class="status">Select a generated listening pack directory (for example, <code>build/m5-1/listening_pack</code>).</p>
+    </section>
+
+    <section class="panel transport-panel">
+      <h2>2. Sample-Aligned A/B Transport</h2>
+      <div class="row wrap gap center-v">
+        <button id="btnPlayPause" type="button" class="btn primary" disabled>Play [Space]</button>
+        <button id="btnRestart" type="button" class="btn secondary" disabled>Restart</button>
+        <label class="check-inline">
+          <input id="loopToggle" type="checkbox" checked> Loop Region
+        </label>
+        <div class="field-inline">
+          <label for="loopStartInput">Loop Start (s):</label>
+          <input id="loopStartInput" type="number" step="0.05" min="0" value="0.00" disabled>
+        </div>
+        <div class="field-inline">
+          <label for="loopEndInput">Loop End (s):</label>
+          <input id="loopEndInput" type="number" step="0.05" min="0" value="0.00" disabled>
+        </div>
+        <div id="timeReadout" class="mono">0.00s / 0.00s</div>
+      </div>
+
+      <input id="seekBar" type="range" min="0" max="1" step="0.001" value="0" disabled class="seek-bar" aria-label="Playback position">
+
+      <div id="slotGrid" class="slot-grid" aria-label="Candidate switchers"></div>
+      <p class="hint">Shortcuts: <code>Space</code> Play/Pause &bull; <code>0</code> Dry Reference &bull; <code>1..9</code> Candidate slots (15 ms click-free linear crossfade on a single shared AudioContext clock).</p>
+    </section>
+
+    <section class="panel scoring-panel">
+      <h2>3. Candidate Scoring &amp; Export</h2>
+      <div class="row wrap gap meta-fields">
+        <div class="field-inline">
+          <label for="listenerInput">Listener:</label>
+          <input id="listenerInput" type="text" placeholder="Initials / name">
+        </div>
+        <div class="field-inline grow">
+          <label for="chainInput">Playback Chain:</label>
+          <input id="chainInput" type="text" placeholder="Headphones / monitors / interface">
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table id="scoreTable">
+          <thead>
+            <tr>
+              <th>Slot</th>
+              <th>Low Pulse (1-5)</th>
+              <th>Swirl (1-5)</th>
+              <th>Clarity (1-5)</th>
+              <th>Smoothness (1-5)</th>
+              <th>Treble Ease (1-5)</th>
+              <th>Overall Rank (1=Best)</th>
+              <th>Notes</th>
+            </tr>
+          </thead>
+          <tbody id="scoreTbody"></tbody>
+        </table>
+      </div>
+
+      <div class="row wrap gap between-h mt-md">
+        <div class="field-inline grow">
+          <label for="signalNotesInput">Signal Notes:</label>
+          <input id="signalNotesInput" type="text" placeholder="Observations for the active source signal...">
+        </div>
+        <button id="btnExportJson" type="button" class="btn primary" disabled>Export Evaluation JSON</button>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

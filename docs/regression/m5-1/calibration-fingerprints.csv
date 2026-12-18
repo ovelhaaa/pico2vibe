@@ -1,0 +1,13 @@
+candidate_id,nominal,tolerance,fingerprint,model_version
+cand_a_m41,0,0.012,9f05f4de667e75f5,optical_model_v2_dafx19_lut65
+cand_a_m41,1,0,1c529500a2841d8a,optical_model_v2_dafx19_lut65
+cand_b_m5,0,0.012,2434dcd48561637b,optical_model_v2_dafx19_lut65
+cand_b_m5,1,0,d562666a076d8ec8,optical_model_v2_dafx19_lut65
+cand_b_region,0,0.012,63143b0158c4152a,optical_model_v2_dafx19_lut65
+cand_b_region,1,0,ff4daeed082e24a9,optical_model_v2_dafx19_lut65
+cand_b_thermal,0,0.012,ce39e33437f99538,optical_model_v2_dafx19_lut65
+cand_b_thermal,1,0,448d033304d8f3f7,optical_model_v2_dafx19_lut65
+cand_b_power,0,0.012,da160dd35af89455,optical_model_v2_dafx19_lut65
+cand_b_power,1,0,0232ebe4f18e2f6a,optical_model_v2_dafx19_lut65
+cand_b_refit,0,0.012,a13b23431654e7ab,optical_model_v2_dafx19_lut65
+cand_b_refit,1,0,67f5eeeec4416ab8,optical_model_v2_dafx19_lut65

@@ -1,5 +1,8 @@
 # M5.3 — Optical Model Identification and Bounded Calibration Experiment
 
+> [!NOTE]
+> **M5.1 Update**: An `ev_search` rate clamp (`4410 -> 8000 Hz`) and regularization bug in `Cand_C1/C2` were fixed, authoritative candidates were consolidated into `desktop_tools/calibrations/optical_calibrations.json`, and a controlled 6-candidate thermal vs operating-region factorial ablation (`B_REGION`, `B_THERMAL`, `B_POWER`, `B_REFIT`) was added in [m5-1-calibration-ablation.md](m5-1-calibration-ablation.md).
+
 ## 1. Investigation of M4.1 Operating Region (+65% to +110% Mean Error)
 
 Using [optical_id_tool.cpp](../desktop_tools/src/optical_id_tool.cpp) (invoking the exact C++ `OpticalModel` and `EffectLFO`), we reproduced the M2.1 6×5 grid and extended measurements to the full **14 speeds (`0.1..8 Hz`) × 11 intensities (`0.0..1.0`)** grid across both the Studio `Sweep 0.58..0.98` window and the full `0.00..1.00` span ([optical-grid-summary.csv](regression/m5/optical-grid-summary.csv)):

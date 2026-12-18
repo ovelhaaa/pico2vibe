@@ -24,7 +24,9 @@ struct BranchObservation {
     double freq_hz = 0.0;
     double log2_f = 0.0;
     double depth_db = 0.0;
+    double prominence_db = 0.0;
     double bw_oct = 0.0;
+    bool near_boundary = false;
     double r1_ohms = 0.0;
     double brightness = 0.0;
 };
@@ -47,9 +49,16 @@ struct NotchBranch {
 struct BranchSummary {
     int branch_id = 0;
     int obs_count = 0;
+    int total_frames = 0;
+    int first_frame = 0;
+    int last_frame = 0;
     int missing_obs = 0;
     int merged_events = 0;
-    double tracking_confidence = 0.0;
+    int boundary_hits = 0;
+    double detection_confidence = 0.0;
+    double assignment_confidence = 0.0;
+    double temporal_coverage = 0.0;
+    double tracking_confidence = 0.0;  // Kept equal to assignment_confidence; see temporal_coverage separately
     double min_hz = 0.0;
     double max_hz = 0.0;
     double median_hz = 0.0;
@@ -251,7 +260,7 @@ public:
                 br.last_frame = frame_idx;
                 br.last_time_s = time_s;
                 br.coasting = 0;
-                br.obs.push_back({frame_idx, time_s, phase, dm.freq_hz, dm.log2_f, dm.depth_db, dm.bw_oct, r1_ohms, brightness});
+                br.obs.push_back({frame_idx, time_s, phase, dm.freq_hz, dm.log2_f, dm.depth_db, dm.prominence_db, dm.bw_oct, dm.near_boundary, r1_ohms, brightness});
             } else {
                 // Check if another detection is nearby (branch merge hypothesis)
                 for (size_t d_check = 0; d_check < D; ++d_check) {
@@ -282,12 +291,12 @@ public:
             nb.prev_log2_f = dets[di].log2_f;
             nb.last_depth_db = dets[di].depth_db;
             nb.obs.push_back({frame_idx, time_s, phase, dets[di].freq_hz, dets[di].log2_f,
-                              dets[di].depth_db, dets[di].bw_oct, r1_ohms, brightness});
+                              dets[di].depth_db, dets[di].prominence_db, dets[di].bw_oct, dets[di].near_boundary, r1_ohms, brightness});
             branches_.push_back(std::move(nb));
         }
     }
 
-    std::vector<BranchSummary> summarize(int min_obs = 4) const {
+    std::vector<BranchSummary> summarize(int min_obs = 4, double periodic_period_s = 0.0) const {
         std::vector<BranchSummary> out;
         // Reference first primary branch's minimum-frequency phase for relative phase computation
         double ref_peak_phase = 0.0;
@@ -298,15 +307,22 @@ public:
             BranchSummary s;
             s.branch_id = br.id;
             s.obs_count = static_cast<int>(br.obs.size());
+            s.total_frames = std::max(total_frames_, s.obs_count);
+            s.first_frame = br.obs.front().frame_index;
+            s.last_frame = br.obs.back().frame_index;
             s.missing_obs = br.missing_obs;
             s.merged_events = br.merged_events;
             const int span_frames = std::max(1, br.obs.back().frame_index - br.obs.front().frame_index + 1);
-            s.tracking_confidence = std::max(0.0, std::min(1.0,
-                static_cast<double>(s.obs_count) / static_cast<double>(span_frames)));
+            s.temporal_coverage = std::max(0.0, std::min(1.0,
+                static_cast<double>(s.obs_count) / static_cast<double>(std::max(1, s.total_frames))));
+            const double span_cont = static_cast<double>(s.obs_count) / static_cast<double>(span_frames);
+            const double merge_pen = 1.0 - 0.5 * std::min(1.0, static_cast<double>(s.merged_events) / static_cast<double>(std::max(1, s.obs_count)));
+            s.assignment_confidence = std::max(0.0, std::min(1.0, span_cont * merge_pen));
+            s.tracking_confidence = s.assignment_confidence;
 
             std::vector<double> freqs;
             freqs.reserve(br.obs.size());
-            double log_sum = 0.0, depth_sum = 0.0, bw_sum = 0.0;
+            double log_sum = 0.0, depth_sum = 0.0, bw_sum = 0.0, det_conf_sum = 0.0;
             s.min_hz = 1e30;
             s.max_hz = 0.0;
             s.min_depth_db = 1e9;
@@ -324,11 +340,16 @@ public:
                 s.max_depth_db = std::max(s.max_depth_db, o.depth_db);
                 depth_sum += o.depth_db;
                 bw_sum += o.bw_oct;
+                if (o.near_boundary) ++s.boundary_hits;
+                const double prom_q = (o.prominence_db > 0.0) ? std::min(1.0, o.prominence_db / 6.0)
+                                                              : std::min(1.0, std::abs(o.depth_db) / 6.0);
+                det_conf_sum += prom_q * (o.near_boundary ? 0.75 : 1.0);
                 if (o.freq_hz < 300.0) ++c_low;
                 else if (o.freq_hz <= 2000.0) ++c_mid;
                 else ++c_high;
             }
             const double inv_k = 1.0 / static_cast<double>(br.obs.size());
+            s.detection_confidence = std::max(0.0, std::min(1.0, det_conf_sum * inv_k));
             s.geom_mean_hz = std::pow(2.0, log_sum * inv_k);
             s.excursion_oct = (s.min_hz > 0.0) ? std::log2(s.max_hz / s.min_hz) : 0.0;
             s.avg_depth_db = depth_sum * inv_k;
@@ -340,28 +361,55 @@ public:
             std::sort(freqs.begin(), freqs.end());
             s.median_hz = freqs[freqs.size() / 2];
 
+            // Contiguous-frame velocity & midpoint-dt acceleration (never differentiate across gap/disappearance)
             double prev_vel = 0.0;
+            double prev_dt = 0.0;
             bool has_vel = false;
             for (size_t k = 1; k < br.obs.size(); ++k) {
+                if (br.obs[k].frame_index - br.obs[k - 1].frame_index != 1) {
+                    has_vel = false;
+                    continue;
+                }
                 const double dt = br.obs[k].time_s - br.obs[k - 1].time_s;
-                if (dt <= 1e-7) continue;
+                if (dt <= 1e-8) {
+                    has_vel = false;
+                    continue;
+                }
                 const double vel = (br.obs[k].log2_f - br.obs[k - 1].log2_f) / dt;
                 s.max_vel_oct_s = std::max(s.max_vel_oct_s, std::abs(vel));
                 if (has_vel) {
-                    const double accel = (vel - prev_vel) / dt;
+                    const double dt_mid = 0.5 * (prev_dt + dt);
+                    const double accel = (vel - prev_vel) / std::max(1e-8, dt_mid);
                     s.max_accel_oct_s2 = std::max(s.max_accel_oct_s2, std::abs(accel));
                 }
                 prev_vel = vel;
+                prev_dt = dt;
                 has_vel = true;
             }
+            if (periodic_period_s > 0.0 && br.obs.size() >= 3 &&
+                br.obs.front().frame_index == 0 && br.obs.back().frame_index == s.total_frames - 1 &&
+                (br.obs[1].frame_index == 1) && (br.obs[br.obs.size() - 2].frame_index == s.total_frames - 2)) {
+                const double dt_wrap = periodic_period_s - (br.obs.back().time_s - br.obs.front().time_s);
+                if (dt_wrap > 1e-8) {
+                    const double vel_wrap = (br.obs.front().log2_f - br.obs.back().log2_f) / dt_wrap;
+                    s.max_vel_oct_s = std::max(s.max_vel_oct_s, std::abs(vel_wrap));
+                    const double dt_prev = br.obs.back().time_s - br.obs[br.obs.size() - 2].time_s;
+                    const double vel_prev = (br.obs.back().log2_f - br.obs[br.obs.size() - 2].log2_f) / std::max(1e-8, dt_prev);
+                    const double dt_next = br.obs[1].time_s - br.obs.front().time_s;
+                    const double vel_next = (br.obs[1].log2_f - br.obs.front().log2_f) / std::max(1e-8, dt_next);
+                    const double a1 = (vel_wrap - vel_prev) / std::max(1e-8, 0.5 * (dt_prev + dt_wrap));
+                    const double a2 = (vel_next - vel_wrap) / std::max(1e-8, 0.5 * (dt_wrap + dt_next));
+                    s.max_accel_oct_s2 = std::max(s.max_accel_oct_s2, std::max(std::abs(a1), std::abs(a2)));
+                }
+            }
 
-            // Rising vs falling duration asymmetry in observation counts along cyclic path
+            // Rising vs falling duration asymmetry using actual wrapped phase difference (robust to partial coverage)
             if (imax_f != imin_f) {
-                const size_t n_obs = br.obs.size();
-                const size_t rise_steps = (imax_f + n_obs - imin_f) % n_obs;
-                const size_t fall_steps = n_obs - rise_steps;
-                if (rise_steps > 0 && fall_steps > 0) {
-                    s.rise_fall_asym = static_cast<double>(fall_steps) / static_cast<double>(rise_steps);
+                double rise_phase = br.obs[imax_f].phase - br.obs[imin_f].phase;
+                rise_phase -= std::floor(rise_phase);
+                if (rise_phase > 1e-4 && rise_phase < 1.0 - 1e-4) {
+                    const double fall_phase = 1.0 - rise_phase;
+                    s.rise_fall_asym = fall_phase / rise_phase;
                 }
             }
 
