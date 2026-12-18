@@ -7,6 +7,7 @@
 #include <limits>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace {
 constexpr double kSampleRate = 48000.0;
@@ -519,7 +520,7 @@ void refreshEditor() {
     juce::Timer::callPendingTimersSynchronously();
 }
 
-void runEditorTest(const juce::String& snapshotDirectory) {
+void runEditorTest(const juce::String& snapshotDirectory, const juce::String& animFramesDirectory) {
     Pico2VibeAudioProcessor processor;
     processor.prepareToPlay(kSampleRate, 128);
     Pico2VibeAudioProcessorEditor editor(processor);
@@ -529,18 +530,203 @@ void runEditorTest(const juce::String& snapshotDirectory) {
         require(control->getTitle().isNotEmpty(), "slider accessibility title missing");
         return *control;
     };
-    auto snapshot = [&](const char* name) {
-        if (snapshotDirectory.isEmpty()) return;
-        const juce::File directory(snapshotDirectory);
+    auto meanRegionBrightness = [](const juce::Image& img, juce::Rectangle<int> region) -> double {
+        const auto area = region.getIntersection(img.getBounds());
+        if (area.isEmpty()) return 0.0;
+        double sum = 0.0;
+        for (int y = area.getY(); y < area.getBottom(); ++y) {
+            for (int x = area.getX(); x < area.getRight(); ++x) {
+                const auto c = img.getPixelAt(x, y);
+                sum += static_cast<double>(c.getRed()) + c.getGreen() + c.getBlue();
+            }
+        }
+        return sum / (static_cast<double>(area.getWidth()) * area.getHeight() * 3.0);
+    };
+    auto meanImageBrightness = [&](const juce::Image& img) -> double {
+        return meanRegionBrightness(img, img.getBounds());
+    };
+
+    auto snapshotComponent = [&](juce::Component& comp, const juce::String& dirPath, const char* name) {
+        if (dirPath.isEmpty()) return;
+        const juce::File directory(dirPath);
         require(directory.createDirectory().wasOk(), "cannot create snapshot directory");
         auto stream = directory.getChildFile(name).createOutputStream();
         require(stream != nullptr, "cannot write editor snapshot");
         stream->setPosition(0);
         stream->truncate();
         juce::PNGImageFormat png;
-        require(png.writeImageToStream(editor.createComponentSnapshot(editor.getLocalBounds()), *stream),
+        require(png.writeImageToStream(comp.createComponentSnapshot(comp.getLocalBounds()), *stream),
                 "cannot encode editor snapshot");
     };
+
+    auto snapshot = [&](const char* name) {
+        snapshotComponent(editor, snapshotDirectory, name);
+    };
+
+    auto* chamber = dynamic_cast<lumnivibe::ui::OpticalChamberComponent*>(findControl(editor, "optical_chamber"));
+    require(chamber != nullptr, "optical_chamber component missing or wrong type");
+    require(chamber->hasValidAssets(), "optical_chamber embedded assets failed to load or mismatch");
+    require(chamber->getAssetDimensions() == juce::Point<int>(1681, 936),
+            "optical_chamber asset dimensions unexpected");
+
+    // Verify brightness clamping and non-finite sanitization.
+    chamber->setLampBrightness(-0.5f);
+    requireNear(chamber->getLampBrightness(), 0.0f, 0.0f, "negative brightness not clamped to 0");
+    chamber->setLampBrightness(1.5f);
+    requireNear(chamber->getLampBrightness(), 1.0f, 0.0f, "overflow brightness not clamped to 1");
+    chamber->setLampBrightness(std::numeric_limits<float>::quiet_NaN());
+    requireNear(chamber->getLampBrightness(), 0.0f, 0.0f, "NaN brightness not sanitized to 0");
+    chamber->setLampBrightness(std::numeric_limits<float>::infinity());
+    requireNear(chamber->getLampBrightness(), 0.0f, 0.0f, "+inf brightness not sanitized to 0");
+    chamber->setLampBrightness(-std::numeric_limits<float>::infinity());
+    requireNear(chamber->getLampBrightness(), 0.0f, 0.0f, "-inf brightness not sanitized to 0");
+
+    // Verify OpticalVisualState single-source-of-truth & bypass behavior.
+    lumnivibe::ui::OpticalChamberComponent::OpticalVisualState vs;
+    vs.lampBrightness = 0.64f;
+    vs.ldrConductance = { 0.1f, 1.5f, -0.2f, std::numeric_limits<float>::quiet_NaN() };
+    vs.bypassed = false;
+    chamber->setVisualState(vs);
+    requireNear(chamber->getLampBrightness(), 0.64f, 1.0e-6f, "visualState brightness sync failed");
+    requireNear(chamber->getVisualState().ldrConductance[0], 0.1f, 1.0e-6f, "ldr[0] mismatch");
+    requireNear(chamber->getVisualState().ldrConductance[1], 1.0f, 0.0f, "ldr[1] clamp failed");
+    requireNear(chamber->getVisualState().ldrConductance[2], 0.0f, 0.0f, "ldr[2] clamp failed");
+    requireNear(chamber->getVisualState().ldrConductance[3], 0.0f, 0.0f, "ldr[3] NaN sanitize failed");
+    chamber->setBypassed(true);
+    requireNear(chamber->getEffectiveLampBrightness(), 0.0f, 0.0f, "bypassed effective brightness must be 0");
+    requireNear(chamber->getLampBrightness(), 0.64f, 1.0e-6f, "bypass must preserve underlying brightness");
+    chamber->setBypassed(false);
+    requireNear(chamber->getEffectiveLampBrightness(), 0.64f, 1.0e-6f, "unbypass must restore brightness");
+
+    // Verify aspect ratio preservation at 100%, 150%, and 200%.
+    const float expectedAspect = 1681.0f / 936.0f;
+    for (const auto& sz : { juce::Point<int>(1000, 480), juce::Point<int>(1500, 720), juce::Point<int>(2000, 960) }) {
+        editor.setSize(sz.x, sz.y);
+        const auto rb = chamber->getRenderedChamberBounds();
+        require(!rb.isEmpty(), "rendered chamber bounds empty");
+        const float actualAspect = rb.getWidth() / rb.getHeight();
+        require(std::abs(actualAspect - expectedAspect) / expectedAspect < 0.01f,
+                "rendered chamber aspect ratio deviated >1%");
+    }
+    editor.setSize(1000, 480);
+
+    // Diagnostic validation across the 7 specified brightness levels (0%, 10%, 25%, 50%, 75%, 90%, 100%).
+    const std::array<float, 7> diagLevels { 0.00f, 0.10f, 0.25f, 0.50f, 0.75f, 0.90f, 1.00f };
+    const std::array<const char*, 7> diagNames {
+        "editor-lamp-off.png",
+        "editor-lamp-10.png",
+        "editor-lamp-25.png",
+        "editor-lamp-50.png",
+        "editor-lamp-75.png",
+        "editor-lamp-90.png",
+        "editor-lamp-on.png"
+    };
+    std::array<double, 7> diagMeans {};
+    std::array<double, 7> diagBulbMeans {};
+    const auto cb = chamber->getLocalBounds();
+    const juce::Rectangle<int> bulbRegion(
+        static_cast<int>(cb.getWidth() * 0.39f),
+        static_cast<int>(cb.getHeight() * 0.21f),
+        static_cast<int>(cb.getWidth() * 0.22f),
+        static_cast<int>(cb.getHeight() * 0.56f));
+    if (snapshotDirectory.isNotEmpty()) {
+        // Let JUCE's normal startup splash finish before capturing the design.
+        editor.createComponentSnapshot(editor.getLocalBounds());
+        for (int frame = 0; frame < 130; ++frame) refreshEditor();
+    }
+    for (size_t i = 0; i < diagLevels.size(); ++i) {
+        chamber->setLampBrightness(diagLevels[i]);
+        const auto snap = chamber->createComponentSnapshot(chamber->getLocalBounds());
+        diagMeans[i] = meanImageBrightness(snap);
+        diagBulbMeans[i] = meanRegionBrightness(snap, bulbRegion);
+        std::cout << "chamber diagnostic " << static_cast<int>(std::round(diagLevels[i] * 100.0f))
+                  << "%: mean_rgb=" << diagMeans[i]
+                  << " bulb_rgb=" << diagBulbMeans[i] << std::endl;
+        snapshot(diagNames[i]);
+    }
+    // Bulb region must increase strictly monotonically across all 7 levels.
+    // Note: JUCE's software PixelARGB::blend shifts by >> 8 (up to ~1 LSB darkening on
+    // dark non-bulb pixels when alpha is strictly between 0 and 1), so full-frame linearity
+    // is checked with a 1.0 LSB tolerance while the lamp region verifies strict monotonicity.
+    for (size_t i = 1; i < diagLevels.size(); ++i) {
+        require(diagBulbMeans[i] > diagBulbMeans[i - 1],
+                "optical chamber bulb brightness did not increase monotonically");
+    }
+    const double span = diagMeans.back() - diagMeans.front();
+    require(span > 4.0, "insufficient visual contrast between OFF and ON chamber assets");
+    for (size_t i = 1; i + 1 < diagLevels.size(); ++i) {
+        const double expectedMean = diagMeans.front() + span * diagLevels[i];
+        const double err = std::abs(diagMeans[i] - expectedMean);
+        require(err < 1.1, "non-linear alpha blend deviation exceeded 8-bit tolerance");
+    }
+    const double bulbSpan = diagBulbMeans.back() - diagBulbMeans.front();
+    require(bulbSpan > 20.0, "insufficient visual contrast in central lamp region");
+    for (size_t i = 1; i + 1 < diagLevels.size(); ++i) {
+        const double expectedBulb = diagBulbMeans.front() + bulbSpan * diagLevels[i];
+        const double err = std::abs(diagBulbMeans[i] - expectedBulb);
+        require(err < 1.25, "non-linear alpha blend deviation in bulb region exceeded tolerance");
+    }
+
+    // Restore 75% for HiDPI scale captures & animation frame dump.
+    chamber->setLampBrightness(0.75f);
+    editor.setSize(1500, 720);
+    snapshot("editor-scale-150.png");
+    editor.setSize(2000, 960);
+    snapshot("editor-scale-200.png");
+    editor.setSize(1000, 480);
+
+    if (animFramesDirectory.isNotEmpty()) {
+        constexpr int kFrames = 24;
+        for (int f = 0; f < kFrames; ++f) {
+            const float phase = juce::MathConstants<float>::twoPi * static_cast<float>(f) / static_cast<float>(kFrames);
+            const float brightness = 0.5f * (1.0f - std::cos(phase));
+            chamber->setLampBrightness(brightness);
+            const juce::String fname = "frame_" + juce::String(f).paddedLeft('0', 2) + ".png";
+            snapshotComponent(*chamber, animFramesDirectory, fname.toRawUTF8());
+        }
+    }
+
+    // Verify two simultaneous editor instances share valid assets cleanly and remain audio-invariant.
+    {
+        Pico2VibeAudioProcessorEditor secondEditor(processor);
+        auto* secondChamber = dynamic_cast<lumnivibe::ui::OpticalChamberComponent*>(
+            findControl(secondEditor, "optical_chamber"));
+        require(secondChamber != nullptr && secondChamber->hasValidAssets(),
+                "second editor instance missing valid chamber assets");
+    }
+    chamber->setLampBrightness(0.72f);
+
+    // Editor audio invariance while sweeping chamber brightness across all 7 levels and resizing.
+    auto renderAudioWithBrightnessSweep = [&](bool createEd) {
+        Pico2VibeAudioProcessor p;
+        p.prepareToPlay(kSampleRate, 128);
+        std::unique_ptr<Pico2VibeAudioProcessorEditor> ed;
+        lumnivibe::ui::OpticalChamberComponent* ch = nullptr;
+        if (createEd) {
+            ed = std::make_unique<Pico2VibeAudioProcessorEditor>(p);
+            ch = dynamic_cast<lumnivibe::ui::OpticalChamberComponent*>(findControl(*ed, "optical_chamber"));
+            require(ch != nullptr, "invariance editor missing chamber");
+        }
+        std::vector<float> samples;
+        samples.reserve(7 * 128 * 2);
+        for (size_t i = 0; i < diagLevels.size(); ++i) {
+            if (ed != nullptr) {
+                ch->setLampBrightness(diagLevels[i]);
+                ed->setSize(i % 2 == 0 ? 1000 : 1250, i % 2 == 0 ? 480 : 600);
+            }
+            juce::AudioBuffer<float> buf(2, 128);
+            processAt(p, buf, static_cast<int64_t>(i * 128), "brightness sweep invariance");
+            for (int c = 0; c < 2; ++c) {
+                for (int s = 0; s < 128; ++s) {
+                    samples.push_back(buf.getSample(c, s));
+                }
+            }
+        }
+        return samples;
+    };
+    const auto audioNoEd = renderAudioWithBrightnessSweep(false);
+    const auto audioWithEd = renderAudioWithBrightnessSweep(true);
+    require(audioNoEd == audioWithEd, "brightness sweep or resize altered audio output");
     require(editor.isResizable(), "editor must be resizable");
     require(editor.getWidth() == 1000 && editor.getHeight() == 480, "editor initial size must be 1000x480");
     require(findControl(editor, "optical_chamber") != nullptr, "optical_chamber component missing");
@@ -551,12 +737,6 @@ void runEditorTest(const juce::String& snapshotDirectory) {
     require(!slider("tempo_bpm").isEnabled(), "fallback enabled with sync off");
     require(!slider("tempo_division_beats").isEnabled(), "division enabled with sync off");
     require(!findControl(editor, "phase_lock")->isEnabled(), "phase lock enabled with sync off");
-    if (snapshotDirectory.isNotEmpty()) {
-        // Let JUCE's normal startup splash finish before capturing the design.
-        editor.createComponentSnapshot(editor.getLocalBounds());
-        for (int frame = 0; frame < 130; ++frame) refreshEditor();
-    }
-    snapshot("editor-default.png");
 
     // Exercise every exposed slider in both directions through the real attachments.
     for (const char* id : { "depth", "lfo_rate_hz", "mix", "feedback", "input_drive",
@@ -636,28 +816,25 @@ void runEditorTest(const juce::String& snapshotDirectory) {
     Pico2VibeAudioProcessorEditor reopened(processor);
     require(!findControl(reopened, "lfo_rate_hz")->isEnabled(), "reopened editor has stale sync state");
 
-    // Additional UI-1 validation captures: clean Sync+Host state, clean Bypass state, and 125%/150%/200% scales.
+    // Additional UI-1 validation captures: clean Sync+Host state, clean Bypass state, and 125% scale.
     setParameter(processor, "bypass", 0.0f);
     setParameter(processor, "tempo_sync", 1.0f);
     setParameter(processor, "phase_lock", 1.0f);
     processAt(processor, buffer, 128, "editor sync enabled capture");
     editor.setSize(1000, 480);
     refreshEditor();
-    snapshot("editor-sync-enabled.png");
 
     setParameter(processor, "tempo_sync", 0.0f);
     setParameter(processor, "bypass", 1.0f);
     refreshEditor();
-    snapshot("editor-bypass.png");
+    requireNear(chamber->getEffectiveLampBrightness(), 0.0f, 0.0f,
+                "editor timer did not propagate bypass state to optical chamber");
 
     setParameter(processor, "bypass", 0.0f);
     refreshEditor();
     editor.setSize(1250, 600);
-    snapshot("editor-scale-125.png");
     editor.setSize(1500, 720);
-    snapshot("editor-scale-150.png");
     editor.setSize(2000, 960);
-    snapshot("editor-scale-200.png");
     processor.setPlayHead(nullptr);
 }
 }  // namespace
@@ -675,7 +852,8 @@ int main(int argc, char** argv) {
         runRepeatedStateRestorationTest();
         runComparisonStateTest();
         runFactoryPresetAudioTest();
-        runEditorTest(argc > 1 ? juce::String::fromUTF8(argv[1]) : juce::String());
+        runEditorTest(argc > 1 ? juce::String::fromUTF8(argv[1]) : juce::String(),
+                      argc > 2 ? juce::String::fromUTF8(argv[2]) : juce::String());
         std::cout << "juce_plugin_smoke_test passed" << std::endl;
         return 0;
     } catch (const std::exception& e) {

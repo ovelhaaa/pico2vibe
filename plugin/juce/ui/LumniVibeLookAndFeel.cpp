@@ -40,8 +40,8 @@ void LumniVibeLookAndFeel::drawRotarySlider(juce::Graphics& g,
         static_cast<float>(width), static_cast<float>(height));
     const auto centre = bounds.getCentre();
     const float minDim = juce::jmin(bounds.getWidth(), bounds.getHeight());
-    const float outerTickRadius = juce::jmax(14.0f, minDim * 0.455f);
-    const float knobRadius = juce::jmax(10.0f, outerTickRadius - 6.5f);
+    const float outerTickRadius = juce::jmax(14.0f, minDim * 0.472f);
+    const float knobRadius = juce::jmax(10.0f, outerTickRadius - 6.2f);
     const float capRadius = knobRadius * 0.80f;
     const bool enabled = slider.isEnabled();
     const float pos = juce::jlimit(0.0f, 1.0f, sliderPosProportional);
@@ -66,16 +66,16 @@ void LumniVibeLookAndFeel::drawRotarySlider(juce::Graphics& g,
         g.drawLine(p1.x, p1.y, p2.x, p2.y, isMajor ? 1.25f : 0.9f);
     }
 
-    // Subtle orange position arc inside the tick ring so normalized rotation is crisp.
+    // Crisp orange position arc inside the tick ring so normalized rotation is unmistakable.
     const float arcRadius = knobRadius + 1.4f;
     if (pos > 0.002f) {
         juce::Path arc;
         arc.addCentredArc(centre.x, centre.y, arcRadius, arcRadius, 0.0f,
                           rotaryStartAngle, angle, true);
-        g.setColour(enabled ? colour(ThemeTokens::kAccent).withAlpha(0.78f)
+        g.setColour(enabled ? colour(ThemeTokens::kAccentLight).withAlpha(0.94f)
                             : colour(ThemeTokens::kInactiveControl));
         g.strokePath(arc, juce::PathStrokeType(
-                              1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+                              2.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     }
 
     // Grounded contact shadow beneath the dark metal knob skirt.
@@ -121,12 +121,12 @@ void LumniVibeLookAndFeel::drawRotarySlider(juce::Graphics& g,
     g.setColour(colour(0x990C0C0Bu));
     g.drawLine(pStart.x + 0.6f, pStart.y + 0.8f, pEnd.x + 0.6f, pEnd.y + 0.8f, 3.0f);
 
-    g.setColour(colour(enabled ? ThemeTokens::kKnobPointer : ThemeTokens::kTextSecondary));
+    g.setColour(colour(enabled ? 0xFFF7F3EAu : ThemeTokens::kTextSecondary));
     juce::Path pointerPath;
     pointerPath.startNewSubPath(pStart);
     pointerPath.lineTo(pEnd);
     g.strokePath(pointerPath, juce::PathStrokeType(
-                                  2.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+                                  2.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
     if (enabled && slider.hasKeyboardFocus(true)) {
         g.setColour(colour(ThemeTokens::kAccent));
@@ -151,7 +151,7 @@ juce::Slider::SliderLayout LumniVibeLookAndFeel::getSliderLayout(juce::Slider& s
 
 juce::Label* LumniVibeLookAndFeel::createSliderTextBox(juce::Slider& slider) {
     auto* label = juce::LookAndFeel_V4::createSliderTextBox(slider);
-    label->setFont(makeFont(10.5f, false));
+    label->setFont(makeFont(11.0f, true));
     label->setTitle(slider.getTitle() + " value");
     label->setBorderSize(juce::BorderSize<int>(1, 4, 1, 4));
     label->getProperties().set(kPillReadoutProperty, true);
@@ -170,7 +170,7 @@ void LumniVibeLookAndFeel::drawLabel(juce::Graphics& g, juce::Label& label) {
             ? colour(ThemeTokens::kOpticalAmber)
             : (label.isEnabled() ? colour(ThemeTokens::kPillBorder) : colour(ThemeTokens::kInactiveControl));
         g.setColour(borderCol);
-        g.drawRoundedRectangle(bounds, corner, 1.15f);
+        g.drawRoundedRectangle(bounds, corner, 1.25f);
     }
 
     if (!label.isBeingEdited()) {
@@ -226,8 +226,8 @@ void LumniVibeLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button&
     const bool isOn = button.getToggleState();
 
     if (isOn) {
-        juce::Colour top = colour(ThemeTokens::kAccentLight);
-        juce::Colour bottom = colour(ThemeTokens::kAccentDark);
+        juce::Colour top = colour(0xFFF6A252u);
+        juce::Colour bottom = colour(0xFFCE6A1Eu);
         if (shouldDrawButtonAsDown) {
             top = top.darker(0.08f);
             bottom = bottom.darker(0.08f);
@@ -269,7 +269,7 @@ void LumniVibeLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button&
 void LumniVibeLookAndFeel::drawButtonText(juce::Graphics& g, juce::TextButton& button,
                                           bool, bool) {
     const bool isOn = button.getToggleState();
-    g.setColour(isOn ? colour(0xFF1A1917u)
+    g.setColour(isOn ? colour(0xFF161513u)
                      : button.findColour(juce::TextButton::textColourOffId));
     g.setFont(makeFont(11.0f, true));
     g.drawFittedText(button.getButtonText(), button.getLocalBounds().reduced(4, 2),
@@ -297,14 +297,19 @@ void LumniVibeLookAndFeel::drawToggleButton(juce::Graphics& g, juce::ToggleButto
         g.fillEllipse(ledCentre.x - ledRadius - 1.2f, ledCentre.y - ledRadius - 1.2f,
                       (ledRadius + 1.2f) * 2.0f, (ledRadius + 1.2f) * 2.0f);
         if (isOn && enabled) {
-            g.setColour(colour(ThemeTokens::kAccent).withAlpha(0.35f));
-            g.fillEllipse(ledCentre.x - 7.5f, ledCentre.y - 7.5f, 15.0f, 15.0f);
+            g.setColour(colour(ThemeTokens::kAccent).withAlpha(0.45f));
+            g.fillEllipse(ledCentre.x - 8.5f, ledCentre.y - 8.5f, 17.0f, 17.0f);
             g.setColour(colour(ThemeTokens::kOpticalAmber));
+            g.fillEllipse(ledCentre.x - ledRadius, ledCentre.y - ledRadius,
+                          ledRadius * 2.0f, ledRadius * 2.0f);
+            g.setColour(colour(0xFFFFE5A8u));
+            g.fillEllipse(ledCentre.x - ledRadius * 0.48f, ledCentre.y - ledRadius * 0.56f,
+                          ledRadius * 0.85f, ledRadius * 0.85f);
         } else {
             g.setColour(colour(0xFF4F4C46u));
+            g.fillEllipse(ledCentre.x - ledRadius, ledCentre.y - ledRadius,
+                          ledRadius * 2.0f, ledRadius * 2.0f);
         }
-        g.fillEllipse(ledCentre.x - ledRadius, ledCentre.y - ledRadius,
-                      ledRadius * 2.0f, ledRadius * 2.0f);
 
         if (enabled && button.hasKeyboardFocus(true)) {
             g.setColour(colour(ThemeTokens::kAccent));
@@ -320,16 +325,26 @@ void LumniVibeLookAndFeel::drawToggleButton(juce::Graphics& g, juce::ToggleButto
 
     // Small status jewel above the switch bushing.
     const juce::Point<float> ledCentre(switchCentre.x, switchCentre.y - 17.5f);
-    constexpr float ledR = 3.0f;
+    constexpr float ledR = 3.2f;
     g.setColour(colour(0xFF121211u));
     g.fillEllipse(ledCentre.x - ledR - 1.0f, ledCentre.y - ledR - 1.0f,
                   (ledR + 1.0f) * 2.0f, (ledR + 1.0f) * 2.0f);
-    g.setColour((isOn && enabled) ? colour(ThemeTokens::kOpticalAmber) : colour(0xFF3E3C38u));
-    g.fillEllipse(ledCentre.x - ledR, ledCentre.y - ledR, ledR * 2.0f, ledR * 2.0f);
+    if (isOn && enabled) {
+        g.setColour(colour(ThemeTokens::kAccent).withAlpha(0.40f));
+        g.fillEllipse(ledCentre.x - 7.0f, ledCentre.y - 7.0f, 14.0f, 14.0f);
+        g.setColour(colour(ThemeTokens::kOpticalAmber));
+        g.fillEllipse(ledCentre.x - ledR, ledCentre.y - ledR, ledR * 2.0f, ledR * 2.0f);
+        g.setColour(colour(0xFFFFE5A8u));
+        g.fillEllipse(ledCentre.x - ledR * 0.48f, ledCentre.y - ledR * 0.56f,
+                      ledR * 0.85f, ledR * 0.85f);
+    } else {
+        g.setColour(colour(0xFF3E3C38u));
+        g.fillEllipse(ledCentre.x - ledR, ledCentre.y - ledR, ledR * 2.0f, ledR * 2.0f);
+    }
 
     const auto textArea = bounds.withTrimmedLeft(38.0f);
-    g.setColour(colour(enabled ? ThemeTokens::kTextOnDark : ThemeTokens::kTextSecondary));
-    g.setFont(makeFont(10.5f, true));
+    g.setColour(colour(enabled ? ThemeTokens::kTextOnDarkBright : ThemeTokens::kTextSecondary));
+    g.setFont(makeFont(11.0f, true));
     g.drawFittedText(button.getButtonText(), textArea.toNearestInt(),
                      juce::Justification::centredLeft, 2, 0.9f);
 
