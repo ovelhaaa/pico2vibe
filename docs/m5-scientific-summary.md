@@ -41,7 +41,7 @@ This milestone establishes an internal, selectable `ProcessingVariant::Reference
 - **Candidate comparison (`studio_window 0.58..0.98`, arithmetic RMS log/rel error vs M2.1 targets)**:
   - `Cand_A_StudioWin` (frozen M4.1): **85.90% RMS rel error** (`+65.33%`..`+103.31%`).
   - `Cand_B_StudioWin` (minimal operating-point adjustment `lampAttack=0.024, lampRelease=0.070, lampBias=0.4237, intensityBias=0.0537, lampDrive=0.9725, regionPower=2.6280`): **8.83% RMS rel error** (`+3.85%`..`+12.43%`).
-  - `Cand_C1_StudioWin` (`9.11%`) vs `Cand_C2_AltStart` (`10.78%`): nearly equal aggregate fit from different `lampAttack/lampRelease/lampGamma/ldrAttack/ldrRelease` combinations, demonstrating **non-uniqueness**.
+  - `Cand_C1_StudioWin` (M5 `9.11%`) vs `Cand_C2_AltStart` (M5 `10.78%`): in M5, `optimize_subset` regularized toward `x0` rather than a shared center `c_ref` at a clamped `8000 Hz` search rate; after fixing shared `c_ref` regularization and `11025 Hz` search in M5.1, `Cand_C1_StudioWin` and `Cand_C2_AltStart` converge to the **same** regularized minimum (`2.38%` RMS error, identical params to ~4 sig figs: `lampAttack=0.02496, lampRelease=0.06952, lampGamma=1.5167, ldrCurve=1.0987, regionPower=2.7856`). Unregularized **non-uniqueness** remains established by the rank-deficient Jacobian SVD and distinct minima achieving ~`2.16%–2.38%` error (`Cand_B_Refit`, `Cand_B_CorrectedRate`, `Cand_C1/C2`).
   - `Cand_D_CdS_Fit` (linear CdS conductance law `G(b)`): **12.25% RMS** but inflates 1 Hz R excursion ratio to `59.22x` (vs `26.50x` for `Cand_A` and `25.63x` for `Cand_B`).
 - Because of underdetermination and missing time-domain bench data, **M4.1 calibration remains the production default**, and `Cand_B_StudioWin` is documented only as an offline experimental Reference calibration candidate.
 
@@ -80,7 +80,7 @@ Under the repository-transcribed DAFx-19 Table 1 arithmetic means and equal-weig
 Based on finite-difference elasticity (`docs/regression/m5/optical-sensitivity.csv`): **average resistance and notch placement** are dominated by `sweepMax` (normalized sensitivity `-6.12` on geometric mean R), `lampBias` (`-4.20`), `intensityBias` (`-2.45`), `sweepMin` (`-2.51`), `ldrCurve` (`+1.78`), `cell0Sens` (`+1.78`), and `regionPower` (`+1.49`); **high-speed depth compression and lamp asymmetry/lag** are governed primarily by `lampRelease` (fast/slow ratio elasticity `-0.483`, phase lag `+0.621`, rise/fall asymmetry `+0.189`) and `lampAttack` (fast/slow `-0.335`, lag `+0.268`).
 
 **D. Which parameters are genuinely identifiable from the available measurements?**  
-Practically **only one to two effective operating-point directions** (overall mean brightness/resistance level via collinear `lampBias`/`intensityBias`/`lampDrive`/`regionPower`) plus tight external constraints (`C_k`, `R_series`, stage gains if Table 1 holds). Individual lamp/LDR time constants (`lampAttack`, `lampRelease`, `ldrAttack`, `ldrRelease`), exponents (`lampGamma`, `ldrCurve`), and individual taper law shapes are **non-identifiable** from 4 static arithmetic means alone (`Cand_C1` vs `Cand_C2` ambiguity; SVD `9.8852 -> 0.1290 -> 0.0058 -> 0.0001`).
+Practically **only one to two effective operating-point directions** (overall mean brightness/resistance level via collinear `lampBias`/`intensityBias`/`lampDrive`/`regionPower`) plus tight external constraints (`C_k`, `R_series`, stage gains if Table 1 holds). Individual lamp/LDR time constants (`lampAttack`, `lampRelease`, `ldrAttack`, `ldrRelease`), exponents (`lampGamma`, `ldrCurve`), and individual taper law shapes are **non-identifiable** from 4 static arithmetic means alone: SVD is `[9.8852, 0.1290, 0.0058, 0.0001]`, and after M5.1 fixed `Cand_C1`/`C2` to share `c_ref` regularization (`2.38%`), distinct time-constant parameterizations still achieve nearly identical `2.16%–2.38%` fits (`Cand_B_Refit` `28.8/86.8 ms` @ `2.16%`, `Cand_B_CorrectedRate` `24/70 ms` @ `2.18%`, `Cand_C1/C2` `24.96/69.52 ms` @ `2.38%`).
 
 **E. Which differences are attributable to creative Studio processing?**  
 In controlled synthetic renders (`audio-comparison.csv`), Studio's non-unity stereo correlation (`0.964..0.988` vs `1.000` in nominal Reference), non-zero mono fold-down attenuation, elevated harmonic/IM distortion (`-23.5 dB` vs `-65.9 dB` THD at `440 Hz`), high-frequency tilt/noise floor differences, and dynamic envelope compression stem intentionally from Studio's inter-channel lamp offset, wet mid/side width, adaptive output trim/auto-level, global feedback, hiss, tone/clarity EQ, and nonlinear saturation staging.
@@ -97,7 +97,7 @@ Only **after** an M5.1/hardware-verification gate: (a) direct hardware time-doma
 ---
 
 # M5.1 Update Notice (Validation Hardening):
-> For corrected sample-rate/bounds handling, single-source calibration manifest (`optical_calibrations.json`), complete-cycle notch scheduling, factorial optical ablation, sideband-separated distortion metrics, and blind listening tooling, see [m5-1-validation-hardening.md](m5-1-validation-hardening.md), [m5-1-calibration-ablation.md](m5-1-calibration-ablation.md), and [m5-1-listening-guide.md](m5-1-listening-guide.md). Note that M5 metrics above at `4.0 Hz` notch tracking (`55.7%` cycle coverage), moving `Reference` THD/IMD (sideband contamination), and external non-44.1 kHz / short-WAV `m5_audio_compare` metrics were superseded in M5.1.
+> For corrected sample-rate/bounds handling, single-source calibration manifest (`optical_calibrations.json`), complete-cycle notch scheduling, factorial optical ablation, sideband-separated distortion metrics, and blind listening tooling, see [m5-1-validation-hardening.md](m5-1-validation-hardening.md), [m5-1-calibration-ablation.md](m5-1-calibration-ablation.md), and [m5-1-listening-guide.md](m5-1-listening-guide.md). Note that M5 metrics above at `4.0 Hz` notch tracking (`55.7%` cycle coverage), moving `Reference` THD/IMD (sideband contamination), M5 `Cand_C1`/`C2` divergence (caused by the old `x - x0` regularization bug before shared `c_ref` converged both to `2.38%`), and external non-44.1 kHz / short-WAV `m5_audio_compare` metrics were superseded in M5.1.
 
 ## 5. Reproduction Commands (Updated M5.1 Flags)
 
@@ -112,8 +112,9 @@ build/m5-1/desktop/optical_id_tool --mode m21-grid > build/m5-1/m21_grid.csv
 python desktop_tools/scripts/m5_optical_id.py --tool build/m5-1/desktop/optical_id_tool.exe --out-dir build/m5-1/optics_id
 
 # 3. Grey-box analog validation & individual notch branch analysis
-build/m5-1/desktop/greybox_analog_reference_test docs/regression/m5
-build/m5-1/desktop/notch_branch_analysis --out-summary docs/regression/m5-1/notch-branch-summary.csv --out-confidence docs/regression/m5-1/notch-tracking-confidence.csv --out-coverage docs/regression/m5-1/cycle-coverage-before-after.csv --out-traces build/m5-1/notch_traces.csv
+build/m5-1/desktop/greybox_analog_reference_test --export-dir docs/regression/m5
+build/m5-1/desktop/notch_branch_analysis --out-csv docs/regression/m5-1/notch-branch-summary.csv --confidence-csv docs/regression/m5-1/notch-tracking-confidence.csv --coverage-csv docs/regression/m5-1/cycle-coverage-before-after.csv --trace-csv build/m5-1/notch_traces.csv
+# Note: docs/regression/m5/reference-vs-studio.csv preserves the frozen M5 table; M5.1 outputs docs/regression/m5-1/notch-branch-summary.csv.
 
 # 4. Controlled A/B comparison, blind listening pack & plots
 build/m5-1/desktop/m5_audio_compare --out-csv docs/regression/m5-1/audio-comparison.csv --levels-csv docs/regression/m5-1/listening-levels.csv --frozen-csv docs/regression/m5-1/frozen-response.csv --spectral-csv docs/regression/m5-1/spectral-measurement-validation.csv

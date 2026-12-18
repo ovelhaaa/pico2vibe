@@ -508,7 +508,17 @@ void Pico2VibeAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
     }
 
     // Host tempo & phase synchronization (M4.3 / M4.1B).
-    // Zero-length callbacks must not advance phase, consume correction time, or perturb transport state.
+    // Zero-length callbacks must not advance phase, consume correction time, or perturb transport state;
+    // however, an explicit stopped transport report still unlocks tracking for next-block reacquisition.
+    auto unlockHostPhaseLock = [&]() {
+        dsp->transportLocked = false;
+        transportPhase.store(-1.0f, std::memory_order_relaxed);
+        dsp->vibes[static_cast<size_t>(dsp->activeSlot)].set_host_phase_lock(false, 0.0, 0.0, false);
+        if (dsp->crossfadeActive) {
+            dsp->vibes[static_cast<size_t>(1 - dsp->activeSlot)].set_host_phase_lock(false, 0.0, 0.0, false);
+        }
+    };
+
     if (totalFrames > 0 && channels > 0) {
         const bool tempoSyncEnabled = snap.vibeParams[static_cast<size_t>(VibeParamId::TempoSync)] >= 0.5f;
         const bool syncPhaseActive = tempoSyncEnabled && snap.phaseLock
@@ -556,13 +566,10 @@ void Pico2VibeAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
                 + static_cast<double>(totalFrames) * (static_cast<double>(transport.bpm) / (60.0 * dsp->preparedSampleRate));
             dsp->transportLocked = true;
         } else {
-            dsp->transportLocked = false;
-            transportPhase.store(-1.0f, std::memory_order_relaxed);
-            dsp->vibes[static_cast<size_t>(dsp->activeSlot)].set_host_phase_lock(false, 0.0, 0.0, false);
-            if (dsp->crossfadeActive) {
-                dsp->vibes[static_cast<size_t>(1 - dsp->activeSlot)].set_host_phase_lock(false, 0.0, 0.0, false);
-            }
+            unlockHostPhaseLock();
         }
+    } else if (transport.hasPosition && !transport.isPlaying) {
+        unlockHostPhaseLock();
     }
 
     auto publishPhaseTelemetry = [&]() {
@@ -1022,6 +1029,7 @@ Pico2VibeAudioProcessor::HostTransportInfo Pico2VibeAudioProcessor::queryHostTra
 
     const auto position = hostPlayHead->getPosition();
     if (!position.hasValue()) return result;
+    result.hasPosition = true;
 
     const auto bpm = position->getBpm();
     if (bpm.hasValue() && std::isfinite(*bpm) && *bpm > 0.0) {

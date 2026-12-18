@@ -69,6 +69,7 @@ private:
     struct HostTransportInfo {
         float bpm = 0.0f;
         double ppq = 0.0;
+        bool hasPosition = false;
         bool hasPpq = false;
         bool isPlaying = false;
     };

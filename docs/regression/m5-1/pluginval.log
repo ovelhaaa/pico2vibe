@@ -1,4 +1,3 @@
-$ build/m3-1/pluginval/pluginval.exe --validate-in-process --strictness-level 8 --timeout-ms 120000 --skip-gui-tests --random-seed 0x7f78bbf build/m5-1/vst/plugin/juce/Pico2VibePlugin_artefacts/Release/VST3/pico2vibe.vst3
 Started validating: C:\progs\pico\pico2vibe\build\m5-1\vst\plugin\juce\Pico2VibePlugin_artefacts\Release\VST3\pico2vibe.vst3
 Random seed: 0x7f78bbf
 Validation started

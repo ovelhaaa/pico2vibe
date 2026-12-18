@@ -44,10 +44,13 @@ struct ConvergenceResult {
     double residual20ms = 0.0;
     double residual100ms = 0.0;
     double residual200ms = 0.0;
+    double elapsed200ms = 200.0;
     double analytical20ms = 0.0;
     double analytical100ms = 0.0;
     double analytical200ms = 0.0;
-    double maxFreqDevRatio = 0.0;
+    double absDev20ms = 0.0;
+    double absDev100ms = 0.0;
+    double maxBlockAvgFreqDevRatio = 0.0;
     double relRmsDiffDb = -300.0;
     double maxAbsDiff = 0.0;
     double meanCallbackUs = 0.0;
@@ -56,6 +59,26 @@ struct ConvergenceResult {
     std::vector<BoundarySample> trajectory;
     StereoBuffer audio;
 };
+
+double simulateRateLimitedResidual(double initialErr,
+                                   int64_t nSamples,
+                                   double sampleRate,
+                                   double bpm,
+                                   double division) {
+    double residual = initialErr;
+    const double alpha = -std::expm1(-1.0 / (sampleRate * kTauSec));
+    const double maxCorr = 0.5 * (bpm / (60.0 * division * sampleRate));
+    for (int64_t i = 0; i < nSamples; ++i) {
+        if (std::abs(residual) <= 1.0e-15) {
+            return 0.0;
+        }
+        double corr = residual * alpha;
+        if (corr > maxCorr) corr = maxCorr;
+        else if (corr < -maxCorr) corr = -maxCorr;
+        residual -= corr;
+    }
+    return residual;
+}
 
 double wrapSignedHalf(double x) {
     double w = x - std::floor(x + 0.5);
@@ -130,7 +153,7 @@ ConvergenceResult runOffsetConvergenceScenario(
     uint64_t snapsAtInject = 0;
     double prevRecordedPhase = 0.0;
     int64_t prevRecordedEndSample = 0;
-    bool hasPrevAfterInject = false;
+    bool hasPrevBoundary = false;
     double prevErr = 0.0;
     bool hasPrevErr = false;
 
@@ -203,6 +226,7 @@ ConvergenceResult runOffsetConvergenceScenario(
             prevErr = err;
         }
 
+        const int64_t blockEndSample = pos + n;
         if (activeOffset) {
             const double elapsedMs = static_cast<double>(pos - injectSample) * 1000.0 / sampleRate;
             res.trajectory.push_back(BoundarySample {
@@ -213,20 +237,19 @@ ConvergenceResult runOffsetConvergenceScenario(
                 forcedReset,
                 curBasePhase
             });
-            const int64_t blockEndSample = pos + n;
-            if (hasPrevAfterInject && blockEndSample > prevRecordedEndSample) {
+            if (hasPrevBoundary && !forcedReset && blockEndSample > prevRecordedEndSample) {
                 const int64_t dn = blockEndSample - prevRecordedEndSample;
                 const double actualDelta = wrapSignedHalf(curBasePhase - prevRecordedPhase);
                 const double expectedDelta = wrapSignedHalf(static_cast<double>(dn) * baseInc);
                 const double blockIncDiff = std::abs(actualDelta - expectedDelta) / static_cast<double>(dn);
                 if (baseInc > 0.0) {
-                    res.maxFreqDevRatio = std::max(res.maxFreqDevRatio, blockIncDiff / baseInc);
+                    res.maxBlockAvgFreqDevRatio = std::max(res.maxBlockAvgFreqDevRatio, blockIncDiff / baseInc);
                 }
             }
-            prevRecordedPhase = curBasePhase;
-            prevRecordedEndSample = blockEndSample;
-            hasPrevAfterInject = true;
         }
+        prevRecordedPhase = curBasePhase;
+        prevRecordedEndSample = blockEndSample;
+        hasPrevBoundary = true;
 
         pos += n;
         ++patIdx;
@@ -262,18 +285,27 @@ ConvergenceResult runOffsetConvergenceScenario(
         return bestMs;
     };
 
+    const double el20 = elapsedAtMs(20.0);
+    const double el100 = elapsedAtMs(100.0);
+    const double el200 = elapsedAtMs(200.0);
+    res.elapsed200ms = el200;
     res.residual20ms = residualAtMs(20.0);
     res.residual100ms = residualAtMs(100.0);
     res.residual200ms = residualAtMs(200.0);
-    res.analytical20ms = res.initialPhaseErr * std::exp(-elapsedAtMs(20.0) / (kTauSec * 1000.0));
-    res.analytical100ms = res.initialPhaseErr * std::exp(-elapsedAtMs(100.0) / (kTauSec * 1000.0));
-    res.analytical200ms = res.initialPhaseErr * std::exp(-elapsedAtMs(200.0) / (kTauSec * 1000.0));
+    res.analytical20ms = res.initialPhaseErr * std::exp(-el20 / (kTauSec * 1000.0));
+    res.analytical100ms = res.initialPhaseErr * std::exp(-el100 / (kTauSec * 1000.0));
+    res.analytical200ms = res.initialPhaseErr * std::exp(-el200 / (kTauSec * 1000.0));
+    res.absDev20ms = std::abs(res.residual20ms - res.analytical20ms);
+    res.absDev100ms = std::abs(res.residual100ms - res.analytical100ms);
     return res;
 }
 
 void writeBeforeCsv(const std::string& path) {
-    std::filesystem::create_directories(std::filesystem::path(path).parent_path());
-    std::ofstream out(path);
+    const std::filesystem::path outPath(path);
+    if (!outPath.parent_path().empty()) {
+        std::filesystem::create_directories(outPath.parent_path());
+    }
+    std::ofstream out(outPath);
     require(static_cast<bool>(out), "cannot open before-csv path: " + path);
     out << "sample_rate,bpm,division,block_size,sample_pos,elapsed_ms,phase_err,snap_count,forced_reset\n";
 
@@ -293,6 +325,9 @@ void writeBeforeCsv(const std::string& path) {
                   << " sign_rev=" << res.signReversals
                   << " forced_resets=" << res.forcedResets << "\n";
     }
+    out.flush();
+    out.close();
+    require(!out.fail(), "failed writing before-csv path: " + path);
 }
 
 struct TempoProfile {
@@ -351,6 +386,7 @@ struct TempoRampRun {
     double maxPhaseErr = 0.0;
     double rmsPhaseErr = 0.0;
     uint64_t snapCount = 0;
+    std::vector<int> snapSamplePositions;
 };
 
 TempoRampRun runTempoTimeline(const TempoProfile& prof, double sr, int blockSize, bool idealSampleContinuous) {
@@ -388,7 +424,11 @@ TempoRampRun runTempoTimeline(const TempoProfile& prof, double sr, int blockSize
             buf.setSample(1, i, x);
         }
         juce::MidiBuffer midi;
+        const uint64_t snapsBefore = proc.getHostPhaseSnapCountForTesting();
         proc.processBlock(buf, midi);
+        if (proc.getHostPhaseSnapCountForTesting() > snapsBefore) {
+            out.snapSamplePositions.push_back(pos);
+        }
         for (int i = 0; i < n; ++i) {
             const float l = buf.getSample(0, i);
             const float r = buf.getSample(1, i);
@@ -479,22 +519,28 @@ int main(int argc, char** argv) {
         if (!exportDir.empty()) {
             std::filesystem::create_directories(exportDir);
             afterTrajCsv.open(exportDir + "/phase-convergence-after.csv");
+            require(static_cast<bool>(afterTrajCsv), "cannot open phase-convergence-after.csv");
             afterTrajCsv << "sample_rate,bpm,division,block_size,sample_pos,elapsed_ms,phase_err,snap_count,forced_reset\n";
 
             summaryCsv.open(exportDir + "/phase-convergence-summary.csv");
+            require(static_cast<bool>(summaryCsv), "cannot open phase-convergence-summary.csv");
             summaryCsv << "scenario,sample_rate,bpm,division,drift,block_pattern,offset_cycles,non_realtime,"
                           "initial_err,max_err,max_overshoot,sign_reversals,forced_resets,"
                           "residual_20ms,analytical_20ms,residual_100ms,analytical_100ms,"
-                          "residual_200ms,analytical_200ms,max_freq_dev_ratio,mean_cb_us,passed\n";
+                          "residual_200ms,analytical_200ms,abs_dev_20ms,abs_dev_100ms,"
+                          "max_block_avg_freq_dev_ratio,mean_cb_us,passed\n";
 
             invarianceCsv.open(exportDir + "/phase-partition-invariance.csv");
+            require(static_cast<bool>(invarianceCsv), "cannot open phase-partition-invariance.csv");
             invarianceCsv << "scenario,sample_rate,bpm,division,drift,block_pattern,offset_cycles,"
                              "rel_rms_diff_db,max_abs_diff,forced_resets,passed\n";
 
             tempoCsv.open(exportDir + "/tempo-ramp-analysis.csv");
+            require(static_cast<bool>(tempoCsv), "cannot open tempo-ramp-analysis.csv");
             tempoCsv << "profile,block_size,vs_ref_a_db,vs_ref_b_db,vs_bs64_db,max_phase_err,rms_phase_err,snap_count,passed\n";
 
             edgeCsv.open(exportDir + "/transport-edge-cases.csv");
+            require(static_cast<bool>(edgeCsv), "cannot open transport-edge-cases.csv");
             edgeCsv << "scenario,sample_rate,metric_name,metric_value,snap_count,passed\n";
         }
 
@@ -509,7 +555,9 @@ int main(int argc, char** argv) {
                            << r.residual20ms << ',' << r.analytical20ms << ','
                            << r.residual100ms << ',' << r.analytical100ms << ','
                            << r.residual200ms << ',' << r.analytical200ms << ','
-                           << r.maxFreqDevRatio << ',' << std::setprecision(3) << r.meanCallbackUs << ','
+                           << std::scientific << std::setprecision(6) << r.absDev20ms << ',' << r.absDev100ms << ','
+                           << std::fixed << std::setprecision(6) << r.maxBlockAvgFreqDevRatio << ','
+                           << std::setprecision(3) << r.meanCallbackUs << ','
                            << (ok ? 1 : 0) << '\n';
             }
         };
@@ -551,7 +599,7 @@ int main(int argc, char** argv) {
                 && r.maxOvershoot < 1.0e-6
                 && r.signReversals == 0
                 && r.forcedResets == 0
-                && r.maxFreqDevRatio <= 0.5001
+                && r.maxBlockAvgFreqDevRatio <= 0.5001
                 && analyticalOk;
             const bool invOk = diffDb < -110.0;
             logSummary(r, convOk);
@@ -567,7 +615,7 @@ int main(int argc, char** argv) {
                                 + " forced=" + std::to_string(r.forcedResets)
                                 + " overshoot=" + std::to_string(r.maxOvershoot)
                                 + " signRev=" + std::to_string(r.signReversals)
-                                + " freqDev=" + std::to_string(r.maxFreqDevRatio)
+                                + " freqDev=" + std::to_string(r.maxBlockAvgFreqDevRatio)
                                 + " res20=" + std::to_string(r.residual20ms)
                                 + " ana20=" + std::to_string(r.analytical20ms)
                                 + " res100=" + std::to_string(r.residual100ms)
@@ -659,7 +707,7 @@ int main(int argc, char** argv) {
             require(ok, "wrap boundary failed for off=" + std::to_string(off));
         }
 
-        // 4. Tempo x Division matrix (30..300 BPM x 0.25..16 beats), Drift enabled/disabled, offline
+        // 4. Tempo x Division matrix (30..300 BPM x 0.25..16 beats) + clamped per-sample N=1 verification
         const double tempos[] = { 30.0, 60.0, 120.0, 180.0, 240.0, 300.0 };
         const double divisions[] = { 0.25, 0.5, 1.0, 1.5, 2.0, 4.0, 16.0 };
         for (double bpm : tempos) {
@@ -671,22 +719,44 @@ int main(int argc, char** argv) {
                 const auto r = runOffsetConvergenceScenario(
                     "tempo_div_matrix", 48000.0, bpm, div, 0.0f,
                     { bs }, std::to_string(bs), 9600, 48000, offCycles);
-                const bool slowClamped = (offCycles * (1.0 - std::exp(-1.0 / (48000.0 * kTauSec))) > 0.5 * (bpm / (60.0 * div * 48000.0)));
+                const int64_t n200 = static_cast<int64_t>(std::llround(r.elapsed200ms * 48000.0 / 1000.0));
+                const double expected200 = simulateRateLimitedResidual(r.initialPhaseErr, n200, 48000.0, bpm, div);
                 const bool ok = (r.forcedResets == 0)
                     && (r.signReversals == 0)
                     && (r.maxOvershoot < 1.0e-6)
-                    && (r.maxFreqDevRatio <= 0.5001)
-                    && (slowClamped || std::abs(r.residual200ms) < 1.0e-5);
+                    && (r.maxBlockAvgFreqDevRatio <= 0.5001)
+                    && (std::abs(r.residual200ms - expected200) < 1.0e-5)
+                    && (std::abs(r.residual200ms) < std::abs(r.initialPhaseErr) * 0.90);
                 logSummary(r, ok);
                 require(ok, "tempo/div convergence failed bpm=" + std::to_string(bpm)
                                 + " div=" + std::to_string(div)
                                 + " forced=" + std::to_string(r.forcedResets)
                                 + " signRev=" + std::to_string(r.signReversals)
                                 + " overshoot=" + std::to_string(r.maxOvershoot)
-                                + " freqDev=" + std::to_string(r.maxFreqDevRatio)
+                                + " freqDev=" + std::to_string(r.maxBlockAvgFreqDevRatio)
                                 + " res200=" + std::to_string(r.residual200ms)
-                                + " slowClamped=" + std::to_string(slowClamped ? 1 : 0));
+                                + " expected200=" + std::to_string(expected200));
             }
+        }
+        {
+            // Explicit clamped per-sample test (N=1): verifies individual sample steps enforce the +-50% cap
+            // on the first corrected step (+0.0005 / 960 > 0.5 * baseInc at 30 BPM, div 16).
+            const auto r = runOffsetConvergenceScenario(
+                "tempo_clamped_per_sample_n1", 48000.0, 30.0, 16.0, 0.0f,
+                { 1 }, "1", 512, 24576, +0.0005);
+            const int64_t n200 = static_cast<int64_t>(std::llround(r.elapsed200ms * 48000.0 / 1000.0));
+            const double expected200 = simulateRateLimitedResidual(r.initialPhaseErr, n200, 48000.0, 30.0, 16.0);
+            const bool ok = (r.forcedResets == 0)
+                && (r.signReversals == 0)
+                && (r.maxOvershoot < 1.0e-6)
+                && (r.maxBlockAvgFreqDevRatio <= 0.5001)
+                && (r.maxBlockAvgFreqDevRatio >= 0.49)
+                && (std::abs(r.residual200ms - expected200) < 1.0e-5)
+                && (std::abs(r.residual200ms) < std::abs(r.initialPhaseErr) * 0.90);
+            logSummary(r, ok);
+            require(ok, "clamped N=1 per-sample test failed: freqDev=" + std::to_string(r.maxBlockAvgFreqDevRatio)
+                            + " res200=" + std::to_string(r.residual200ms)
+                            + " expected200=" + std::to_string(expected200));
         }
 
         // Drift enabled + non-realtime invariance with active phase correction
@@ -717,7 +787,8 @@ int main(int argc, char** argv) {
         }
 
         // 5. Transport Edge Cases
-        // 5a. Zero-length callbacks injected before, during, and after convergence must be exact no-ops
+        // 5a. Zero-length callbacks injected before, during, and after convergence must be exact no-ops;
+        // explicit stopped transport in a zero-length callback unlocks for next playing reacquisition.
         {
             const auto clean = runOffsetConvergenceScenario(
                 "zero_len_clean", 48000.0, 120.0, 0.25, 0.0f,
@@ -732,6 +803,48 @@ int main(int argc, char** argv) {
                         << diffDb << ',' << withZeros.forcedResets << ',' << (ok ? 1 : 0) << '\n';
             }
             require(ok, "zero-length callbacks perturbed phase or audio: diffDb=" + std::to_string(diffDb));
+
+            SimPlayHead ph;
+            Pico2VibeAudioProcessor proc;
+            proc.setPlayHead(&ph);
+            proc.prepareToPlay(48000.0, 512);
+            setParameter(proc, "tempo_sync", 1.0f);
+            setParameter(proc, "phase_lock", 1.0f);
+            setParameter(proc, "tempo_division_beats", 1.0f);
+            setParameter(proc, "drift_amount", 0.0f);
+            setParameter(proc, "noise_amount", 0.0f);
+            juce::MidiBuffer midi;
+            juce::AudioBuffer<float> block512(2, 512);
+            juce::AudioBuffer<float> block0(2, 0);
+
+            ph.set(120.0, 1.0, true);
+            block512.clear();
+            proc.processBlock(block512, midi);
+            const uint64_t snapsLocked = proc.getHostPhaseSnapCountForTesting();
+            require(snapsLocked == 1u, "expected initial lock snap before zero-frame stop test");
+
+            // Missing playhead on a zero-frame callback must remain a no-op (keep lock & phase)
+            proc.setPlayHead(nullptr);
+            proc.processBlock(block0, midi);
+            require(proc.getTransportPhase() >= 0.0f, "zero-frame callback without playhead unexpectedly unlocked");
+
+            // Explicit stopped transport on a zero-frame callback must unlock so next nearby playing block reacquires
+            proc.setPlayHead(&ph);
+            const double ppqExpectedNext = 1.0 + 512.0 * (120.0 / (60.0 * 48000.0));
+            ph.set(120.0, ppqExpectedNext, false);
+            proc.processBlock(block0, midi);
+            require(proc.getTransportPhase() < 0.0f, "zero-frame explicit stop did not unlock transportPhase");
+
+            ph.set(120.0, ppqExpectedNext, true);
+            block512.clear();
+            proc.processBlock(block512, midi);
+            const uint64_t snapsReacquired = proc.getHostPhaseSnapCountForTesting();
+            const bool stopOk = (snapsReacquired == snapsLocked + 1u);
+            if (edgeCsv) {
+                edgeCsv << "zero_length_explicit_stop,48000,snaps_after_reacquire," << std::fixed << std::setprecision(1)
+                        << static_cast<double>(snapsReacquired) << ',' << snapsReacquired << ',' << (stopOk ? 1 : 0) << '\n';
+            }
+            require(stopOk, "zero-frame explicit stop failed to trigger reacquisition snap on resume");
         }
 
         // 5b. Long contiguous timeline (10 seconds, Drift = 0) -> zero accumulated drift
@@ -981,9 +1094,21 @@ int main(int argc, char** argv) {
                 // and closely match Reference B (block-level host timing).
                 const bool smoothRamp = (prof.mode != 1);
                 const double refBLimitDb = (prof.name == "m4_90_to_180_1s" && bs >= 4096) ? -34.0 : -45.0;
+                bool abruptSnapOk = true;
+                if (prof.mode == 1) {
+                    if (bs == 64) {
+                        abruptSnapOk = (run.snapCount == 1u);
+                    } else if (bs == 4096) {
+                        const bool hitStep2s = std::find(run.snapSamplePositions.begin(), run.snapSamplePositions.end(), 98304)
+                                               != run.snapSamplePositions.end();
+                        abruptSnapOk = (run.snapCount >= 2u) && hitStep2s;
+                    } else {
+                        abruptSnapOk = (run.snapCount >= 2u);
+                    }
+                }
                 const bool rampOk = finiteOk
                     && (!smoothRamp || (run.snapCount <= 1u && refB.snapCount <= 1u && vsRefBDb < refBLimitDb))
-                    && (prof.mode != 1 || run.snapCount >= 1u);
+                    && abruptSnapOk;
 
                 if (tempoCsv) {
                     tempoCsv << prof.name << ',' << bs << ','
@@ -1000,6 +1125,19 @@ int main(int argc, char** argv) {
                           << " snaps=" << run.snapCount << "\n";
                 require(rampOk, "tempo ramp check failed for " + prof.name + " bs=" + std::to_string(bs));
             }
+        }
+
+        if (!exportDir.empty()) {
+            auto verifyStream = [](std::ofstream& s, const char* name) {
+                s.flush();
+                s.close();
+                require(!s.fail(), std::string("failed writing export CSV: ") + name);
+            };
+            verifyStream(afterTrajCsv, "phase-convergence-after.csv");
+            verifyStream(summaryCsv, "phase-convergence-summary.csv");
+            verifyStream(invarianceCsv, "phase-partition-invariance.csv");
+            verifyStream(tempoCsv, "tempo-ramp-analysis.csv");
+            verifyStream(edgeCsv, "transport-edge-cases.csv");
         }
 
         std::cout << "host_phase_convergence_test passed\n";

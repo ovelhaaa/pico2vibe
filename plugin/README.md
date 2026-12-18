@@ -29,13 +29,15 @@ remains the fallback for hosts that do not expose tempo, while Tempo Division se
 beats per LFO cycle. Rate remains the active control when sync is disabled.
 
 Transport Phase Lock maintains a continuous sample-accurate host phase trajectory
-across contiguous playback independent of host buffer size, separating creative `Drift`
-as a zero-mean offset and chasing minor host discrepancies with sample-continuous
-exponential convergence ($\tau = 20\text{ ms}$, rate-limited to $\pm 50\%$ frequency
-deviation) that converges monotonically without overshoot or self-induced resets across
-arbitrary block sizes (`1..8192`). Zero-length callbacks do not advance phase or perturb
-transport tracking. Resuming playback, backward PPQ wraps/loops, forward seeks, or large
-phase jumps snap the LFO directly to the host phase, while disabling Phase Lock or
+across contiguous playback once an offset passes the snap guards and is admitted to
+correction: sample-continuous exponential convergence ($\tau = 20\text{ ms}$, rate-limited to
+$\pm 50\%$ frequency deviation) converges monotonically without overshoot or self-induced resets
+across arbitrary block sizes (`1..8192`), while the snap decision itself (`forwardTol` and
+boundary `phaseErr`) can depend on the preceding block size. `Drift` is separated cleanly as
+a zero-mean offset. Zero-length callbacks do not advance phase or perturb PPQ history, while an
+explicit stopped transport on a zero-length callback unlocks tracking so the next playing
+block reacquires host phase. Resuming playback, backward PPQ wraps/loops, forward seeks, or
+large phase jumps snap the LFO directly to the host phase, while disabling Phase Lock or
 providing stopped/invalid transport continues free-running phase smoothly.
 
 With `BUILD_TESTING=ON`, CTest runs 10 JUCE suites covering the smoke test (BPM/PPQ reads,

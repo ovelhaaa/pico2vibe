@@ -81,10 +81,12 @@ def plot_block_size_invariance():
     labels = [r["block_pattern"] for r in summary]
     max_err = [float(r["max_err"]) for r in summary]
     overshoot = [float(r["max_overshoot"]) for r in summary]
-    res20 = [abs(float(r["residual_20ms"]) - float(r["analytical_20ms"])) for r in summary]
-    res100 = [abs(float(r["residual_100ms"]) - float(r["analytical_100ms"])) for r in summary]
+    res20 = [float(r["abs_dev_20ms"]) if "abs_dev_20ms" in r
+             else abs(float(r["residual_20ms"]) - float(r["analytical_20ms"])) for r in summary]
+    res100 = [float(r["abs_dev_100ms"]) if "abs_dev_100ms" in r
+              else abs(float(r["residual_100ms"]) - float(r["analytical_100ms"])) for r in summary]
 
-    fig, axes = plt.subplots(1, 2, figsize=(12.2, 4.4), dpi=140)
+    fig, axes = plt.subplots(1, 2, figsize=(12.6, 4.6), dpi=140)
     x = list(range(len(labels)))
 
     ax = axes[0]
@@ -99,16 +101,32 @@ def plot_block_size_invariance():
     ax.legend(fontsize=8)
 
     ax = axes[1]
-    ax.plot(x, [max(1e-12, v) for v in res20], marker="o", color="#2f855a", label="|Residual(20ms) - Analytical|")
-    ax.plot(x, [max(1e-12, v) for v in res100], marker="^", color="#805ad5", label="|Residual(100ms) - Analytical|")
+    exact_zero_y = 2.0e-18
+    y20_pos_line = [v if v > 0.0 else float("nan") for v in res20]
+    y100_pos_line = [v if v > 0.0 else float("nan") for v in res100]
+    x20_zero = [xi for xi, v in zip(x, res20) if v == 0.0]
+    x100_zero = [xi for xi, v in zip(x, res100) if v == 0.0]
+
+    ax.plot(x, y20_pos_line, marker="o", color="#2f855a", linewidth=1.6, label="|Residual(20ms) - Analytical| (> 0)")
+    ax.plot(x, y100_pos_line, marker="^", color="#805ad5", linewidth=1.6, label="|Residual(100ms) - Analytical| (> 0)")
+    if x20_zero:
+        ax.scatter(x20_zero, [exact_zero_y] * len(x20_zero), marker="x", s=55, color="#2f855a",
+                   zorder=5, label="Exact 0 (20ms evaluated @ t=0ms)")
+    if x100_zero:
+        ax.scatter(x100_zero, [exact_zero_y] * len(x100_zero), marker="+", s=60, color="#805ad5",
+                   zorder=5, label="Exact 0 (100ms)")
+
+    ax.axhline(7.0e-18, color="#718096", linestyle="--", linewidth=1.0, alpha=0.7)
     ax.set_yscale("log")
     ax.set_xticks(x)
     ax.set_xticklabels(labels, rotation=45, ha="right", fontsize=8)
+    ax.set_yticks([exact_zero_y, 1e-17, 1e-16, 1e-15, 1e-14])
+    ax.set_yticklabels(["0 (exact)", "1e-17", "1e-16", "1e-15", "1e-14"])
     ax.set_title("Deviation from Analytical Exponential Reference")
     ax.set_ylabel("Absolute error vs exp(-t/20ms) (cycles)")
-    ax.set_ylim(1e-12, 1e-4)
+    ax.set_ylim(1.0e-18, 2.0e-14)
     ax.grid(True, which="both", alpha=0.25)
-    ax.legend(fontsize=8)
+    ax.legend(fontsize=7.5, loc="upper left")
 
     fig.tight_layout()
     fig.savefig(ROOT / "block-size-invariance.png", dpi=140)

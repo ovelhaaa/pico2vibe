@@ -1,7 +1,7 @@
 # M5.3 — Optical Model Identification and Bounded Calibration Experiment
 
 > [!NOTE]
-> **M5.1 Update**: An `ev_search` rate clamp (`4410 -> 8000 Hz`) and regularization bug in `Cand_C1/C2` were fixed, authoritative candidates were consolidated into `desktop_tools/calibrations/optical_calibrations.json`, and a controlled 6-candidate thermal vs operating-region factorial ablation (`B_REGION`, `B_THERMAL`, `B_POWER`, `B_REFIT`) was added in [m5-1-calibration-ablation.md](m5-1-calibration-ablation.md).
+> **M5.1 Update**: An `ev_search` rate clamp (`4410 -> 8000 Hz`) and regularization bug (`x - x0` instead of shared `c_ref`) in `Cand_C1/C2` were fixed (both now converge to the same `2.38%` regularized optimum), authoritative candidates were consolidated into `desktop_tools/calibrations/optical_calibrations.json`, and a controlled 6-candidate thermal vs operating-region factorial ablation (`B_REGION`, `B_THERMAL`, `B_POWER`, `B_REFIT`) was added in [m5-1-calibration-ablation.md](m5-1-calibration-ablation.md).
 
 ## 1. Investigation of M4.1 Operating Region (+65% to +110% Mean Error)
 
@@ -42,15 +42,15 @@ Every candidate below was evaluated with the compiled C++ `OpticalModel` at `441
 | **Cand_A_FullSpan** | Frozen M4.1 (`0.00..1.00`) | +369.8 / +566.7 / +587.5 / +821.9 | 607.97% | 0.678 | 0.466 | 6.6 |
 | **Cand_B_StudioWin** | `lampBias=0.4237`, `intBias=0.0537`, `drive=0.9725`, `regPow=2.628` | +3.85 / +8.11 / +8.79 / +12.43 | **8.83%** | 0.567 | 0.479 | 31.8 |
 | **Cand_B_FullSpan** | `lampBias=0.70`, `intBias=0.15`, `drive=0.70`, `regPow=2.50` | +27.6 / +42.8 / +45.2 / +59.2 | 45.12% | 0.850 | 0.548 | 41.7 |
-| **Cand_C1_StudioWin** | 9-param bounded fit (Start 1) | +3.80 / +8.32 / +9.02 / +12.92 | 9.11% | 0.597 | 0.477 | 32.2 |
-| **Cand_C2_AltStart** | 9-param bounded fit (Start 2) | +4.72 / +9.89 / +10.70 / +15.16 | 10.78% | 0.613 | 0.460 | 33.4 |
+| **Cand_C1_StudioWin** | 9-param bounded fit (Start 1, M5 `x0`-reg baseline; M5.1 shared `c_ref`: `2.38%`) | +3.80 / +8.32 / +9.02 / +12.92 | 9.11% | 0.597 | 0.477 | 32.2 |
+| **Cand_C2_AltStart** | 9-param bounded fit (Start 2, M5 `x0`-reg baseline; M5.1 shared `c_ref`: `2.38%`) | +4.72 / +9.89 / +10.70 / +15.16 | 10.78% | 0.613 | 0.460 | 33.4 |
 | **Cand_D_CdS_Raw** | Linear CdS law `G(b)=Gd+(Gl-Gd)b^p` | +139.1 / +198.2 / +208.6 / +270.6 | 209.39% | 0.624 | 0.417 | 16.6 |
 | **Cand_D_CdS_Fit** | Linear CdS law + operating fit | +3.17 / +10.54 / +12.23 / +18.14 | 12.25% | 0.548 | 0.476 | 38.7 |
 
 ### Scientific Conclusions on Identification
 
 1. **Candidate B is the cleanest experimental Reference candidate** (dropping RMS error vs Table 1 nearly 10× from `85.90%` to `8.83%` while changing only the operating region `regionPower: 3.5 -> 2.628` and slightly raising `intensityBias` without overfitting time constants).
-2. **Non-Uniqueness Proven by Cand C1 vs Cand C2**: Both 9-parameter fits achieve ~9–11% error yet converge to materially different `lampAttack` (`25.3 vs 20.7 ms`), `lampRelease` (`69.3 vs 86.0 ms`), `lampGamma` (`1.52 vs 1.83`), `ldrAttack` (`3.05 vs 5.10 ms`), and `ldrRelease` (`11.7 vs 17.3 ms`). Fitting full time constants to Table 1 summary moments is strictly underdetermined.
+2. **Non-Uniqueness Demonstrated by Rank-Deficient SVD & Distinct Timing Solutions (M5.1 Revision)**: In M5, `Cand_C1` (`9.11%`) and `Cand_C2` (`10.78%`) diverged because `optimize_subset` regularized toward each run's `x0` rather than a shared center `c_ref` and searched at `4410 -> 8000 Hz`. After fixing both bugs in M5.1, `Cand_C1_StudioWin` and `Cand_C2_AltStart` converge to the **same** regularized minimum (`2.38%` RMS error, identical params to ~4 sig figs: `lampAttack=0.02496, lampRelease=0.06952, lampGamma=1.5167, ldrCurve=1.0987, regionPower=2.7856`). Fitting time constants to Table 1 summary means remains fundamentally underdetermined, however, as proved by the rank-deficient Jacobian SVD (`[9.8852, 0.1290, 0.0058, 0.0001]`) and distinct unregularized-region minima achieving `2.16%–2.38%` fit (`Cand_B_Refit` with `28.8/86.8 ms` @ `2.16%`, `Cand_B_CorrectedRate` with `24/70 ms` @ `2.18%`, and `Cand_C1/C2` @ `2.38%`).
 3. **Candidate D Rejected**: Replacing the log-exponential conductance curve with linear CdS conductance increases Table 1 RMS error (`12.25%` vs `8.83%`) and doubles 1 Hz resistance swing asymmetry (`59.2×` vs `25.6×`).
 4. **Studio Path Unchanged**: Because Table 1 alone cannot verify transient waveforms or DAFx-19 control scaling (`Sweep`), M4.1 Studio calibration remains frozen for shipping audio.
 

@@ -114,7 +114,7 @@ ctest --test-dir build/m5-1/desktop_bounds --output-on-failure
 
 # Regression exports & plots
 build/m5-1/desktop/optical_id_tool.exe --mode ablation --ablation-csv docs/regression/m5-1/calibration-ablation.csv --trajectory-csv docs/regression/m5-1/optical-trajectory-comparison.csv
-build/m5-1/desktop/notch_branch_analysis.exe --out-summary docs/regression/m5-1/notch-branch-summary.csv --out-confidence docs/regression/m5-1/notch-tracking-confidence.csv --out-coverage docs/regression/m5-1/cycle-coverage-before-after.csv --out-traces build/m5-1/notch_traces.csv
+build/m5-1/desktop/notch_branch_analysis.exe --out-csv docs/regression/m5-1/notch-branch-summary.csv --confidence-csv docs/regression/m5-1/notch-tracking-confidence.csv --coverage-csv docs/regression/m5-1/cycle-coverage-before-after.csv --trace-csv build/m5-1/notch_traces.csv
 build/m5-1/desktop/m5_audio_compare.exe --out-csv docs/regression/m5-1/audio-comparison.csv --levels-csv docs/regression/m5-1/listening-levels.csv --frozen-csv docs/regression/m5-1/frozen-response.csv --spectral-csv docs/regression/m5-1/spectral-measurement-validation.csv --set both --group classic_pulse --synth-only
 python desktop_tools/scripts/plot_m5_1.py
 ```

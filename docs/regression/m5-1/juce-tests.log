@@ -1,26 +1,25 @@
-$ ctest --test-dir build/m5-1/vst --output-on-failure
 Test project C:/progs/pico/pico2vibe/build/m5-1/vst
       Start  1: juce_plugin_smoke_test
- 1/10 Test  #1: juce_plugin_smoke_test ..............   Passed    2.05 sec
+ 1/10 Test  #1: juce_plugin_smoke_test ..............   Passed    1.95 sec
       Start  2: host_sync_invariance_test
- 2/10 Test  #2: host_sync_invariance_test ...........   Passed    6.17 sec
+ 2/10 Test  #2: host_sync_invariance_test ...........   Passed    5.87 sec
       Start  3: host_phase_convergence_test
- 3/10 Test  #3: host_phase_convergence_test .........   Passed   20.31 sec
+ 3/10 Test  #3: host_phase_convergence_test .........   Passed   19.61 sec
       Start  4: host_transport_discontinuity_test
- 4/10 Test  #4: host_transport_discontinuity_test ...   Passed    0.28 sec
+ 4/10 Test  #4: host_transport_discontinuity_test ...   Passed    0.27 sec
       Start  5: preset_transition_test
- 5/10 Test  #5: preset_transition_test ..............   Passed    0.96 sec
+ 5/10 Test  #5: preset_transition_test ..............   Passed    0.92 sec
       Start  6: mono_layout_test
- 6/10 Test  #6: mono_layout_test ....................   Passed    3.42 sec
+ 6/10 Test  #6: mono_layout_test ....................   Passed    3.30 sec
       Start  7: bypass_transition_test
- 7/10 Test  #7: bypass_transition_test ..............   Passed   17.83 sec
+ 7/10 Test  #7: bypass_transition_test ..............   Passed   16.99 sec
       Start  8: automation_stress_test
- 8/10 Test  #8: automation_stress_test ..............   Passed    0.46 sec
+ 8/10 Test  #8: automation_stress_test ..............   Passed    0.44 sec
       Start  9: state_restore_stress_test
- 9/10 Test  #9: state_restore_stress_test ...........   Passed    0.41 sec
+ 9/10 Test  #9: state_restore_stress_test ...........   Passed    0.34 sec
       Start 10: realtime_allocation_test
-10/10 Test #10: realtime_allocation_test ............   Passed    0.26 sec
+10/10 Test #10: realtime_allocation_test ............   Passed    0.24 sec
 
 100% tests passed, 0 tests failed out of 10
 
-Total Test time (real) =  52.20 sec
+Total Test time (real) =  49.95 sec

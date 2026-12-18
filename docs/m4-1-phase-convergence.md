@@ -99,7 +99,7 @@ M4.1 implements **Option B — Sample-Continuous Exponential Convergence** insid
 
 In M4, host transport synchronization executed before the `if (totalFrames <= 0 || channels <= 0)` early return, which allowed a `0`-sample parameter-flush callback to overwrite `dsp->prevFrames = 0`, reset `dsp->expectedNextPpq = transport.ppq`, or unlock `transportLocked` if playhead state was transiently unavailable.
 
-In M4.1, voicing/parameter configuration still executes prior to the early return (preserving zero-sample voicing-reversal cancellation verified by `PresetTransitionTest`), while the entire host transport synchronization block is guarded by `if (totalFrames > 0 && channels > 0)`. Zero-length callbacks never advance phase, consume correction time, or alter transport state (`zero_length_callbacks` verified at `-300.000 dB` difference and `0` resets in `transport-edge-cases.csv`).
+In M4.1, voicing/parameter configuration still executes prior to the early return (preserving zero-sample voicing-reversal cancellation verified by `PresetTransitionTest`), while the playing host transport synchronization block is guarded by `if (totalFrames > 0 && channels > 0)`. Ordinary zero-length callbacks (playing or missing playhead) never alter `prevPpq`/`prevBpm`/`prevFrames`/`expectedNextPpq` or advance the LFO (`zero_length_callbacks` verified at `-300.000 dB` difference and `0` resets in `transport-edge-cases.csv`). When a zero-length callback carries an explicit stopped transport (`transport.hasPosition && !transport.isPlaying`), it still unlocks `transportLocked` so the next playing block cleanly reacquires host phase (`zero_length_explicit_stop`).
 
 ---
 
@@ -107,22 +107,22 @@ In M4.1, voicing/parameter configuration still executes prior to the early retur
 
 Measured across 120 test configurations in `docs/regression/m4-1/phase-convergence-summary.csv` and `docs/regression/m4-1/phase-convergence-after.csv`:
 
-| Block Size `N` | `0 ms` (Initial) | `20 ms` Residual (`Analytical`) | `100 ms` Residual (`Analytical`) | `200 ms` Residual (`Analytical`) | Sign Rev | Forced Resets | Max Freq Dev Ratio |
+| Block Size `N` | `0 ms` (Initial) | `20 ms` Residual (`Analytical`) | `100 ms` Residual (`Analytical`) | `200 ms` Residual (`Analytical`) | Sign Rev | Forced Resets | Max Block-Avg Freq Dev Ratio |
 | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| `64` | `+0.005000` | `+0.001839` (`+0.001839`) | `+0.000034` (`+0.000034`) | `0.000000` (`0.000000`) | `0` | `0` | `0.028281` |
-| `512` | `+0.005000` | `+0.001721` (`+0.001721`) | `+0.000041` (`+0.000041`) | `0.000000` (`0.000000`) | `0` | `0` | `0.014209` |
-| `960` | `+0.005000` | `+0.001839` (`+0.001839`) | `+0.000034` (`+0.000034`) | `0.000000` (`0.000000`) | `0` | `0` | `0.007267` |
-| `1920` | `+0.005000` | `+0.005000` (`+0.005000` @0ms) | `+0.000092` (`+0.000092`) | `0.000000` (`0.000000`) | `0` | `0` | `0.001828` |
-| `2048` | `+0.005000` | `+0.000592` @42.7ms | `+0.000070` @85.3ms (`+0.000070`) | `0.000000` (`0.000000`) | `0` | `0` | `0.001529` |
-| `4096` | `+0.005000` | `+0.000070` @85.3ms | `+0.000070` @85.3ms (`+0.000070`) | `+0.000001` @170.7ms | `0` | `0` | `0.000101` |
-| `8192` | `+0.005000` | — | `+0.000001` @170.7ms | `+0.000001` @170.7ms | `0` | `0` | `0.000001` |
+| `64` | `+0.005000` | `+0.001839` (`+0.001839`) | `+0.000034` (`+0.000034`) | `0.000000` (`0.000000`) | `0` | `0` | `0.030231` |
+| `512` | `+0.005000` | `+0.001721` (`+0.001721`) | `+0.000041` (`+0.000041`) | `0.000000` (`0.000000`) | `0` | `0` | `0.024220` |
+| `960` | `+0.005000` | `+0.001839` (`+0.001839`) | `+0.000034` (`+0.000034`) | `0.000000` (`0.000000`) | `0` | `0` | `0.019754` |
+| `1920` | `+0.005000` | `+0.005000` (`+0.005000` @0ms) | `+0.000092` (`+0.000092`) | `0.000000` (`0.000000`) | `0` | `0` | `0.013510` |
+| `2048` | `+0.005000` | `+0.005000` (`+0.005000` @0ms) | `+0.000070` @85.3ms (`+0.000070`) | `0.000000` (`0.000000`) | `0` | `0` | `0.012913` |
+| `4096` | `+0.005000` | `+0.005000` (`+0.005000` @0ms) | `+0.000070` @85.3ms (`+0.000070`) | `+0.000001` @170.7ms | `0` | `0` | `0.007221` |
+| `8192` | `+0.005000` | `+0.005000` (`+0.005000` @0ms) | `+0.000001` @170.7ms | `+0.000001` @170.7ms | `0` | `0` | `0.003661` |
 
-*Note: For large blocks (`N >= 1920`), `residual_Xms` reports the callback boundary nearest `X ms` paired against the analytical exponential evaluated at that exact same boundary timestamp (`elapsedAtMs(X)`), matching to `< 1e-6` cycles.*
+*Note: For large blocks (`N >= 1920`), the callback boundary nearest `20 ms` is `t = 0 ms`, so `residual_20ms` reports the exact pre-correction `+0.005000 @0 ms` value matching `analytical_20ms = exp(0) * 0.005000`; subsequent `100 ms`/`200 ms` residuals report the nearest callback boundary (`85.3 ms`, `170.7 ms`) paired against the analytical exponential evaluated at that exact same boundary timestamp (`elapsedAtMs(X)`), matching within `< 3e-15` cycles (`abs_dev_20ms`, `abs_dev_100ms`). `Max Block-Avg Freq Dev Ratio` measures block-average phase deviation across consecutive boundaries including the first corrected block; single-sample `N = 1` clamping (`tempo_clamped_per_sample_n1`) verifies the exact `0.500000` per-sample `±50%` cap directly.*
 
 Additional verified matrix coverage (`phase-convergence-summary.csv` & `transport-edge-cases.csv`):
 - **6 sample rates (`44100, 48000, 88200, 96000, 176400, 192000 Hz`)** at `N = 64, 2048, 4096, 8192`: `0` forced resets, `0` sign reversals, `0` overshoot.
 - **10 offset magnitudes/polarities (`±0.0001, ±0.001, ±0.005, ±0.010, ±0.019`)** + **4 wrap-boundary offsets** (`0.998 -> 0.003` and `0.002 -> 0.997`): monotonic convergence, `0` forced resets.
-- **7 tempos × 7 divisions (`30..300 BPM` × `0.25..16 beats`)**: `0` forced resets, `0` sign reversals, max frequency deviation ratio `<= 0.044591 <= 0.500` (including rate-limited slow `30 BPM / 4..16 beats`).
+- **7 tempos × 7 divisions (`30..300 BPM` × `0.25..16 beats`)**: `0` forced resets, `0` sign reversals, max block-average frequency deviation ratio `<= 0.324418 <= 0.500` (with rate-limited reference residual parity verified at `200 ms`, plus `N = 1` clamped step `= 0.500000`).
 - **Edge cases**: `long_contiguous_10s` (`max_phase_err = 1.038e-12`), `small_ppq_jitter` (`max_phase_err = 0.001000`, `1` snap), `negative_ppq_count_in` (`residual_200ms = 1.165e-07`), `intentional_seek_loop_pause_reacquire` (`6` expected snaps), `bypass_and_ab_during_convergence` (`residual_err = 1.987e-07`, `0` snaps), and `manual_rate_and_phaselock_off` (`0` snaps).
 
 ---

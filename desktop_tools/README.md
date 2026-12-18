@@ -303,7 +303,8 @@ build/m5-1/desktop/optical_id_tool --mode ablation --ablation-csv docs/regressio
 build/m5-1/desktop/optical_id_tool --mode manifest-only --export-manifest desktop_tools/calibrations/optical_calibrations.json
 
 # 3. Complete-cycle Domain A/B notch tracking & cycle coverage
-build/m5-1/desktop/notch_branch_analysis --out-summary docs/regression/m5-1/notch-branch-summary.csv --out-confidence docs/regression/m5-1/notch-tracking-confidence.csv --out-coverage docs/regression/m5-1/cycle-coverage-before-after.csv --out-traces build/m5-1/notch_traces.csv
+build/m5-1/desktop/notch_branch_analysis --out-csv docs/regression/m5-1/notch-branch-summary.csv --confidence-csv docs/regression/m5-1/notch-tracking-confidence.csv --coverage-csv docs/regression/m5-1/cycle-coverage-before-after.csv --trace-csv build/m5-1/notch_traces.csv
+# Note: docs/regression/m5/reference-vs-studio.csv is the frozen M5 artifact; M5.1 exports docs/regression/m5-1/notch-branch-summary.csv.
 
 # 4. Native-rate A/B comparison, frozen IR, sideband-separated distortion & blind listening pack
 build/m5-1/desktop/m5_audio_compare --out-csv docs/regression/m5-1/audio-comparison.csv --levels-csv docs/regression/m5-1/listening-levels.csv --frozen-csv docs/regression/m5-1/frozen-response.csv --spectral-csv docs/regression/m5-1/spectral-measurement-validation.csv
