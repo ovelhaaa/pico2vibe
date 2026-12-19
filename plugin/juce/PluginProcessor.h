@@ -7,6 +7,7 @@
 
 #include <JuceHeader.h>
 
+#include "OpticalTelemetry.h"
 #include "RuntimeSync.h"
 
 class Pico2VibeAudioProcessor final : public juce::AudioProcessor,
@@ -56,6 +57,13 @@ public:
     float getOutputMeterRight() const;
     float getHostTempoBpm() const;
     float getTransportPhase() const;
+    bool tryGetOpticalTelemetry(pico2vibe::runtime::OpticalTelemetrySnapshot& destination) const noexcept;
+    // Isolated wait-free atomic read of primary lamp brightness in [0.0f, 1.0f].
+    // Not synchronized with other snapshot fields; use tryGetOpticalTelemetry()
+    // whenever cross-field coherence is required.
+    float getLampBrightness() const noexcept;
+    pico2vibe::runtime::OpticalTelemetryChannel::ScopedWriteTransactionForTesting
+    createOpticalTelemetryContentionScopeForTesting() noexcept;
     int getComparisonSlot() const;
     void selectComparisonSlot(int slot);
     float getActiveDspPhaseForTesting() const noexcept;
@@ -84,6 +92,10 @@ private:
     void applyFactoryPreset(int index);
     void setParamValue(const char* id, float value);
     void setProgramTrackingEnabled(bool enabled);
+    void publishOpticalTelemetry(bool bypassed,
+                                 bool tempoSynced,
+                                 bool phaseLocked,
+                                 bool updateCellMaxOhms = false) noexcept;
     void parameterChanged(const juce::String& parameterID, float newValue) override;
     juce::ValueTree createSoundState();
     juce::MemoryBlock serializeSoundState();
@@ -117,6 +129,7 @@ private:
     std::atomic<double> activeHostBasePhase { 0.0 };
     std::atomic<double> lastPhaseError { 0.0 };
     std::atomic<uint64_t> hostPhaseSnapCount { 0u };
+    pico2vibe::runtime::OpticalTelemetryChannel opticalTelemetry;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Pico2VibeAudioProcessor)
 };

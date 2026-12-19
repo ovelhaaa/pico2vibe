@@ -9,6 +9,7 @@ on:
       - "univibe_rp2350_dma.cpp"
       - "scripts/**"
       - "plugin/juce/RuntimeSync.h"
+      - "plugin/juce/OpticalTelemetry.h"
       - ".github/workflows/main.yml"
   pull_request:
     paths:
@@ -17,6 +18,7 @@ on:
       - "univibe_rp2350_dma.cpp"
       - "scripts/**"
       - "plugin/juce/RuntimeSync.h"
+      - "plugin/juce/OpticalTelemetry.h"
       - ".github/workflows/main.yml"
   workflow_dispatch:
 
@@ -45,12 +47,13 @@ jobs:
       - name: Run core readiness tests
         run: ctest --test-dir build/desktop_tools --output-on-failure
 
-      - name: Run ThreadSanitizer on coherent parameter sync
+      - name: Run ThreadSanitizer on coherent parameter sync and optical telemetry
         run: |
           g++ --version
           cmake -S desktop_tools -B build/desktop_tools_tsan -G Ninja -DPICO2VIBE_ENABLE_TSAN=ON
-          cmake --build build/desktop_tools_tsan --target coherent_param_sync_test -j
+          cmake --build build/desktop_tools_tsan --target coherent_param_sync_test optical_telemetry_sync_test -j
           ./build/desktop_tools_tsan/coherent_param_sync_test
+          ./build/desktop_tools_tsan/optical_telemetry_sync_test
 
       - name: Run ASan, UBSan and bounds assertions on M5.1 desktop tests
         run: |

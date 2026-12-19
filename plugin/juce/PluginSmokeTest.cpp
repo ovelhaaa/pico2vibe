@@ -515,9 +515,17 @@ juce::Component* findControl(juce::Component& parent, const juce::String& id) {
     return nullptr;
 }
 
-void refreshEditor() {
-    juce::Thread::sleep(50);
-    juce::Timer::callPendingTimersSynchronously();
+void refreshEditor(Pico2VibeAudioProcessorEditor& editor) {
+    const uint32_t ticksBefore = editor.getTimerTickCountForTesting();
+    const auto deadline = juce::Time::getMillisecondCounter() + 1000u;
+    do {
+        juce::Thread::sleep(20);
+        // Loop until the editor's timerCallback() actually runs so slow internal
+        // JUCE timers (e.g. TooltipWindow / startup splash) hitting the 100 ms
+        // callTimers() cap cannot starve the test.
+        juce::Timer::callPendingTimersSynchronously();
+    } while (editor.getTimerTickCountForTesting() == ticksBefore
+             && juce::Time::getMillisecondCounter() < deadline);
 }
 
 void runEditorTest(const juce::String& snapshotDirectory, const juce::String& animFramesDirectory) {
@@ -632,7 +640,7 @@ void runEditorTest(const juce::String& snapshotDirectory, const juce::String& an
     if (snapshotDirectory.isNotEmpty()) {
         // Let JUCE's normal startup splash finish before capturing the design.
         editor.createComponentSnapshot(editor.getLocalBounds());
-        for (int frame = 0; frame < 130; ++frame) refreshEditor();
+        for (int frame = 0; frame < 130; ++frame) refreshEditor(editor);
     }
     for (size_t i = 0; i < diagLevels.size(); ++i) {
         chamber->setLampBrightness(diagLevels[i]);
@@ -767,7 +775,7 @@ void runEditorTest(const juce::String& snapshotDirectory, const juce::String& an
         button->setToggleState(true, juce::sendNotificationSync);
         requireNear(getParameterValue(processor, id), 1.0f, 0.0f, "button to host");
     }
-    refreshEditor();
+    refreshEditor(editor);
     require(!slider("lfo_rate_hz").isEnabled(), "rate enabled with sync on");
     require(slider("tempo_bpm").isEnabled(), "fallback disabled without host tempo");
     require(slider("tempo_division_beats").isEnabled(), "division disabled with sync on");
@@ -779,7 +787,7 @@ void runEditorTest(const juce::String& snapshotDirectory, const juce::String& an
     preset->setSelectedItemIndex(3, juce::sendNotificationSync);
     require(processor.getCurrentProgram() == 3, "editor preset recall failed");
     slider("depth").keyPressed(juce::KeyPress(juce::KeyPress::rightKey));
-    refreshEditor();
+    refreshEditor(editor);
     require(preset->getSelectedItemIndex() == Pico2VibeAudioProcessor::customProgramIndex(),
             "keyboard edit did not select Custom");
     const float slotADepth = getParameterValue(processor, "depth");
@@ -789,7 +797,7 @@ void runEditorTest(const juce::String& snapshotDirectory, const juce::String& an
     comparisonB->onClick();
     slider("depth").setValue(0.17, juce::sendNotificationSync);
     comparisonA->onClick();
-    refreshEditor();
+    refreshEditor(editor);
     require(comparisonA->getToggleState() && !comparisonB->getToggleState(), "A/B selection stale");
     requireNear((float)slider("depth").getValue(), slotADepth, 0.0001f, "A/B slider recall failed");
     setParameter(processor, "tempo_sync", 1.0f);
@@ -800,7 +808,7 @@ void runEditorTest(const juce::String& snapshotDirectory, const juce::String& an
     juce::AudioBuffer<float> buffer(2, 128);
     const float fallback = getParameterValue(processor, "tempo_bpm");
     processAt(processor, buffer, 0, "editor host tempo");
-    refreshEditor();
+    refreshEditor(editor);
     require(!slider("tempo_bpm").isEnabled(), "fallback enabled with host tempo");
     requireNear(getParameterValue(processor, "tempo_bpm"), fallback, 0.0f, "UI overwrote fallback BPM");
     auto* sync = dynamic_cast<juce::TextButton*>(findControl(editor, "tempo_sync"));
@@ -822,16 +830,16 @@ void runEditorTest(const juce::String& snapshotDirectory, const juce::String& an
     setParameter(processor, "phase_lock", 1.0f);
     processAt(processor, buffer, 128, "editor sync enabled capture");
     editor.setSize(1000, 480);
-    refreshEditor();
+    refreshEditor(editor);
 
     setParameter(processor, "tempo_sync", 0.0f);
     setParameter(processor, "bypass", 1.0f);
-    refreshEditor();
+    refreshEditor(editor);
     requireNear(chamber->getEffectiveLampBrightness(), 0.0f, 0.0f,
                 "editor timer did not propagate bypass state to optical chamber");
 
     setParameter(processor, "bypass", 0.0f);
-    refreshEditor();
+    refreshEditor(editor);
     editor.setSize(1250, 600);
     editor.setSize(1500, 720);
     editor.setSize(2000, 960);

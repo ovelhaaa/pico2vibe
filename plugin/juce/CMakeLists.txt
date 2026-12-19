@@ -55,6 +55,14 @@ target_compile_definitions(Pico2VibePlugin
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0)
 
+if(MINGW)
+  # Keep MinGW-built Windows x64 VST3 bundles self-contained (no libgcc/libstdc++/libwinpthread DLL deps).
+  target_link_options(Pico2VibePlugin_VST3 PRIVATE
+    -static-libgcc
+    -static-libstdc++
+    -Wl,-Bstatic,--whole-archive -lwinpthread -Wl,--no-whole-archive,-Bdynamic)
+endif()
+
 if(BUILD_TESTING)
   add_executable(Pico2VibePluginTests
     PluginSmokeTest.cpp)
@@ -98,5 +106,9 @@ if(BUILD_TESTING)
   add_m4_juce_test(realtime_allocation_test tests/RealtimeAllocationTest.cpp ON)
   add_m4_juce_test(production_calibration_test tests/ProductionCalibrationTest.cpp ON)
   target_include_directories(production_calibration_test PRIVATE ${CMAKE_SOURCE_DIR}/src)
+  add_m4_juce_test(optical_telemetry_test tests/OpticalTelemetryTest.cpp ON)
+  target_include_directories(optical_telemetry_test PRIVATE ${CMAKE_SOURCE_DIR}/src)
+  add_m4_juce_test(optical_telemetry_capture tests/OpticalTelemetryCapture.cpp OFF)
+  target_include_directories(optical_telemetry_capture PRIVATE ${CMAKE_SOURCE_DIR}/src)
   add_m4_juce_test(m4_benchmark tests/M4Benchmark.cpp OFF)
 endif()
