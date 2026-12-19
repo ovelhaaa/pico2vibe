@@ -55,10 +55,16 @@ void OpticalChamberComponent::loadEmbeddedAssets() {
     rebuildGeometry();
 }
 
+void OpticalChamberComponent::requestVisualRepaint(float nextEffectiveAlpha) {
+    lastRequestedRepaintAlpha = nextEffectiveAlpha;
+    ++repaintRequestCount;
+    repaint();
+}
+
 void OpticalChamberComponent::reloadEmbeddedAssets() {
     jassert(juce::MessageManager::existsAndIsCurrentThread());
     loadEmbeddedAssets();
-    repaint();
+    requestVisualRepaint(getEffectiveLampBrightness());
 }
 
 void OpticalChamberComponent::setChamberImages(juce::Image offLayer, juce::Image onLayer) {
@@ -66,7 +72,7 @@ void OpticalChamberComponent::setChamberImages(juce::Image offLayer, juce::Image
     offImage = std::move(offLayer);
     onImage = std::move(onLayer);
     rebuildGeometry();
-    repaint();
+    requestVisualRepaint(getEffectiveLampBrightness());
 }
 
 bool OpticalChamberComponent::hasValidAssets() const noexcept {
@@ -91,12 +97,11 @@ float OpticalChamberComponent::getEffectiveLampBrightness() const noexcept {
 
 void OpticalChamberComponent::setLampBrightness(float brightness) {
     jassert(juce::MessageManager::existsAndIsCurrentThread());
-    const float prevEffective = getEffectiveLampBrightness();
     visualState.lampBrightness = sanitizeNormalizedValue(brightness);
     const float nextEffective = getEffectiveLampBrightness();
 
-    if (shouldRepaintForAlphaChange(prevEffective, nextEffective)) {
-        repaint();
+    if (shouldRepaintForAlphaChange(lastRequestedRepaintAlpha, nextEffective)) {
+        requestVisualRepaint(nextEffective);
     }
 }
 
@@ -105,18 +110,16 @@ void OpticalChamberComponent::setBypassed(bool bypassed) {
     if (visualState.bypassed == bypassed) {
         return;
     }
-    const float prevEffective = getEffectiveLampBrightness();
     visualState.bypassed = bypassed;
     const float nextEffective = getEffectiveLampBrightness();
 
-    if (shouldRepaintForAlphaChange(prevEffective, nextEffective)) {
-        repaint();
+    if (shouldRepaintForAlphaChange(lastRequestedRepaintAlpha, nextEffective)) {
+        requestVisualRepaint(nextEffective);
     }
 }
 
 void OpticalChamberComponent::setVisualState(const OpticalVisualState& state) {
     jassert(juce::MessageManager::existsAndIsCurrentThread());
-    const float prevEffective = getEffectiveLampBrightness();
 
     OpticalVisualState sanitized;
     sanitized.lampBrightness = sanitizeNormalizedValue(state.lampBrightness);
@@ -127,8 +130,8 @@ void OpticalChamberComponent::setVisualState(const OpticalVisualState& state) {
     visualState = sanitized;
 
     const float nextEffective = getEffectiveLampBrightness();
-    if (shouldRepaintForAlphaChange(prevEffective, nextEffective)) {
-        repaint();
+    if (shouldRepaintForAlphaChange(lastRequestedRepaintAlpha, nextEffective)) {
+        requestVisualRepaint(nextEffective);
     }
 }
 
@@ -198,6 +201,8 @@ void OpticalChamberComponent::paint(juce::Graphics& g) {
 
     // Upper layer: ON image linearly alpha-blended using identical geometry.
     const float alpha = getEffectiveLampBrightness();
+    lastPaintedAlpha = alpha;
+    lastRequestedRepaintAlpha = alpha;
     if (alpha > 0.0f) {
         g.setOpacity(alpha);
         g.drawImage(onImage, targetBounds, juce::RectanglePlacement::centred);

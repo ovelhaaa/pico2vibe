@@ -264,8 +264,8 @@ Pico2VibeAudioProcessorEditor::Pico2VibeAudioProcessorEditor(Pico2VibeAudioProce
         static_cast<double>(ThemeTokens::kDesignWidth) / ThemeTokens::kDesignHeight);
     setSize(ThemeTokens::kDesignWidth, ThemeTokens::kDesignHeight);
 
-    timerCallback();  // Sync disabled, A/B, and bypass visual states before first paint.
-    startTimerHz(30);
+    syncUiFromProcessorNow();  // Sync optical telemetry, disabled, A/B, and bypass visual states before first paint.
+    startTimer(kOpticalTimerIntervalMs);
 }
 
 Pico2VibeAudioProcessorEditor::~Pico2VibeAudioProcessorEditor() {
@@ -363,9 +363,43 @@ void Pico2VibeAudioProcessorEditor::resized() {
     opticalLabBadge.setBounds(385, 453, 230, 22);
 }
 
+void Pico2VibeAudioProcessorEditor::syncUiFromProcessorNow() {
+    updateOpticalTelemetryVisuals();
+    updateControlStates(true);
+}
+
 void Pico2VibeAudioProcessorEditor::timerCallback() {
-    stereoMeter.updateLevels(audioProcessor.getOutputMeterLeft(),
-                             audioProcessor.getOutputMeterRight());
+    updateOpticalTelemetryVisuals();
+    // Preserve exact 30 Hz stereo meter decay ballistics while checking
+    // lightweight atomic control-state guards with zero redundant repaints.
+    const bool updateMeter = ((uiTickCounter++ & 1u) == 0u);
+    updateControlStates(updateMeter);
+}
+
+void Pico2VibeAudioProcessorEditor::updateOpticalTelemetryVisuals() {
+    const auto telemetry = audioProcessor.getOpticalTelemetry();
+    const auto* bypassValue = audioProcessor.parameters.getRawParameterValue("bypass");
+    const bool bypassed = bypassValue != nullptr && bypassValue->load(std::memory_order_relaxed) >= 0.5f;
+
+    if (!stateInitialized || bypassed != lastBypassed) {
+        bypassHeaderLabel.setColour(
+            juce::Label::textColourId,
+            colour(bypassed ? ThemeTokens::kBypassLabelActive : ThemeTokens::kTextOnLight));
+        lastBypassed = bypassed;
+    }
+
+    lumnivibe::ui::OpticalChamberComponent::OpticalVisualState visualState;
+    visualState.lampBrightness = telemetry.lampBrightness;
+    visualState.ldrConductance = telemetry.ldrConductance;
+    visualState.bypassed = bypassed;
+    opticalChamber.setVisualState(visualState);
+}
+
+void Pico2VibeAudioProcessorEditor::updateControlStates(bool updateMeter) {
+    if (updateMeter) {
+        stereoMeter.updateLevels(audioProcessor.getOutputMeterLeft(),
+                                 audioProcessor.getOutputMeterRight());
+    }
 
     const int program = audioProcessor.getCurrentProgram();
     if (presetBox.getSelectedItemIndex() != program) {
@@ -378,16 +412,6 @@ void Pico2VibeAudioProcessorEditor::timerCallback() {
     }
     if (comparisonBButton.getToggleState() != (comparisonSlot == 1)) {
         comparisonBButton.setToggleState(comparisonSlot == 1, juce::dontSendNotification);
-    }
-
-    const auto* bypassValue = audioProcessor.parameters.getRawParameterValue("bypass");
-    const bool bypassed = bypassValue != nullptr && bypassValue->load() >= 0.5f;
-    if (!stateInitialized || bypassed != lastBypassed) {
-        bypassHeaderLabel.setColour(
-            juce::Label::textColourId,
-            colour(bypassed ? ThemeTokens::kBypassLabelActive : ThemeTokens::kTextOnLight));
-        opticalChamber.setBypassed(bypassed);
-        lastBypassed = bypassed;
     }
 
     const auto* syncValue = audioProcessor.parameters.getRawParameterValue("tempo_sync");

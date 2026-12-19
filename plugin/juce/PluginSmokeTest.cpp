@@ -517,6 +517,9 @@ juce::Component* findControl(juce::Component& parent, const juce::String& id) {
 
 void refreshEditor() {
     juce::Thread::sleep(50);
+    // Flush twice so a slow internal JUCE timer (e.g. TooltipWindow) hitting the
+    // 100 ms callTimers() loop cap cannot starve the editor's timerCallback().
+    juce::Timer::callPendingTimersSynchronously();
     juce::Timer::callPendingTimersSynchronously();
 }
 

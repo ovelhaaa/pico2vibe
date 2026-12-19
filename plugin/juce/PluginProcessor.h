@@ -7,6 +7,7 @@
 
 #include <JuceHeader.h>
 
+#include "OpticalTelemetry.h"
 #include "RuntimeSync.h"
 
 class Pico2VibeAudioProcessor final : public juce::AudioProcessor,
@@ -56,6 +57,8 @@ public:
     float getOutputMeterRight() const;
     float getHostTempoBpm() const;
     float getTransportPhase() const;
+    pico2vibe::runtime::OpticalTelemetrySnapshot getOpticalTelemetry() const noexcept;
+    float getLampBrightness() const noexcept;
     int getComparisonSlot() const;
     void selectComparisonSlot(int slot);
     float getActiveDspPhaseForTesting() const noexcept;
@@ -84,6 +87,7 @@ private:
     void applyFactoryPreset(int index);
     void setParamValue(const char* id, float value);
     void setProgramTrackingEnabled(bool enabled);
+    void publishOpticalTelemetry(bool bypassed, bool tempoSynced, bool phaseLocked) noexcept;
     void parameterChanged(const juce::String& parameterID, float newValue) override;
     juce::ValueTree createSoundState();
     juce::MemoryBlock serializeSoundState();
@@ -117,6 +121,7 @@ private:
     std::atomic<double> activeHostBasePhase { 0.0 };
     std::atomic<double> lastPhaseError { 0.0 };
     std::atomic<uint64_t> hostPhaseSnapCount { 0u };
+    pico2vibe::runtime::OpticalTelemetryChannel opticalTelemetry;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Pico2VibeAudioProcessor)
 };

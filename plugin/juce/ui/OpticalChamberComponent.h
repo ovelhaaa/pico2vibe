@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cstdint>
 
 #include <JuceHeader.h>
 
@@ -12,8 +13,8 @@ public:
     // The DSP/processor remains the sole owner of optical model evolution;
     // this component only renders the latest snapshot passed on the message thread.
     struct OpticalVisualState {
-        float lampBrightness = 0.72f;
-        std::array<float, 4> ldrConductance { 0.5f, 0.5f, 0.5f, 0.5f };
+        float lampBrightness = 0.0f;
+        std::array<float, 4> ldrConductance { 0.0f, 0.0f, 0.0f, 0.0f };
         bool bypassed = false;
     };
 
@@ -39,6 +40,9 @@ public:
     // Diagnostic/test hooks for inspecting custom layers or reloading embedded assets.
     void setChamberImages(juce::Image offLayer, juce::Image onLayer);
     void reloadEmbeddedAssets();
+    uint64_t getRepaintRequestCountForTesting() const noexcept { return repaintRequestCount; }
+    float getLastPaintedAlphaForTesting() const noexcept { return lastPaintedAlpha; }
+    float getLastRequestedRepaintAlphaForTesting() const noexcept { return lastRequestedRepaintAlpha; }
 
     void resized() override;
     void paint(juce::Graphics& g) override;
@@ -49,10 +53,17 @@ private:
 
     void loadEmbeddedAssets();
     void rebuildGeometry();
+    void requestVisualRepaint(float nextEffectiveAlpha);
 
     juce::Image offImage;
     juce::Image onImage;
     OpticalVisualState visualState {};
+
+    // Track the last alpha for which a repaint was requested/painted so
+    // sequences of sub-threshold (< 1/512) increments accumulate properly.
+    float lastRequestedRepaintAlpha = 0.0f;
+    float lastPaintedAlpha = 0.0f;
+    uint64_t repaintRequestCount = 0u;
 
     // Cached placement and clip path rebuilt only on resize or asset change
     // for zero-allocation rendering in paint().
