@@ -55,6 +55,14 @@ target_compile_definitions(Pico2VibePlugin
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0)
 
+if(MINGW)
+  # Keep MinGW-built Windows x64 VST3 bundles self-contained (no libgcc/libstdc++/libwinpthread DLL deps).
+  target_link_options(Pico2VibePlugin_VST3 PRIVATE
+    -static-libgcc
+    -static-libstdc++
+    -Wl,-Bstatic,--whole-archive -lwinpthread -Wl,--no-whole-archive,-Bdynamic)
+endif()
+
 if(BUILD_TESTING)
   add_executable(Pico2VibePluginTests
     PluginSmokeTest.cpp)

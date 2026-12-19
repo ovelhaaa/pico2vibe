@@ -21,6 +21,11 @@ public:
     void paint(juce::Graphics& g) override;
     void resized() override;
     void syncUiFromProcessorNow();
+    const pico2vibe::runtime::OpticalTelemetrySnapshot& getLastValidOpticalSnapshotForTesting() const noexcept {
+        return lastValidOpticalSnapshot;
+    }
+    bool hasValidOpticalSnapshotForTesting() const noexcept { return hasValidOpticalSnapshot; }
+    uint32_t getTimerTickCountForTesting() const noexcept { return uiTickCounter; }
 
 private:
     static constexpr int kOpticalTimerIntervalMs = 16;  // ~60 Hz optical telemetry refresh
@@ -91,6 +96,8 @@ private:
     juce::AffineTransform layoutTransform;
 
     // Cached state to avoid unnecessary repaints on timer ticks.
+    pico2vibe::runtime::OpticalTelemetrySnapshot lastValidOpticalSnapshot {};
+    bool hasValidOpticalSnapshot = false;
     bool stateInitialized = false;
     bool lastSyncEnabled = false;
     float lastHostBpm = -1.0f;

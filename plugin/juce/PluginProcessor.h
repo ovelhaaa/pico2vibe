@@ -57,8 +57,13 @@ public:
     float getOutputMeterRight() const;
     float getHostTempoBpm() const;
     float getTransportPhase() const;
-    pico2vibe::runtime::OpticalTelemetrySnapshot getOpticalTelemetry() const noexcept;
+    bool tryGetOpticalTelemetry(pico2vibe::runtime::OpticalTelemetrySnapshot& destination) const noexcept;
+    // Isolated wait-free atomic read of primary lamp brightness in [0.0f, 1.0f].
+    // Not synchronized with other snapshot fields; use tryGetOpticalTelemetry()
+    // whenever cross-field coherence is required.
     float getLampBrightness() const noexcept;
+    pico2vibe::runtime::OpticalTelemetryChannel::ScopedWriteTransactionForTesting
+    createOpticalTelemetryContentionScopeForTesting() noexcept;
     int getComparisonSlot() const;
     void selectComparisonSlot(int slot);
     float getActiveDspPhaseForTesting() const noexcept;
@@ -87,7 +92,10 @@ private:
     void applyFactoryPreset(int index);
     void setParamValue(const char* id, float value);
     void setProgramTrackingEnabled(bool enabled);
-    void publishOpticalTelemetry(bool bypassed, bool tempoSynced, bool phaseLocked) noexcept;
+    void publishOpticalTelemetry(bool bypassed,
+                                 bool tempoSynced,
+                                 bool phaseLocked,
+                                 bool updateCellMaxOhms = false) noexcept;
     void parameterChanged(const juce::String& parameterID, float newValue) override;
     juce::ValueTree createSoundState();
     juce::MemoryBlock serializeSoundState();

@@ -383,11 +383,11 @@ void Pico2VibeAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlo
     hostPhaseSnapCount.store(0u, std::memory_order_relaxed);
     outputMeterLeft.store(0.0f, std::memory_order_relaxed);
     outputMeterRight.store(0.0f, std::memory_order_relaxed);
-    opticalTelemetry.configureCellMaxOhms(dsp->vibes[0].optical_frame(0).resistance);
     publishOpticalTelemetry(
         snap.bypass,
         snap.vibeParams[static_cast<size_t>(VibeParamId::TempoSync)] >= 0.5f,
-        false);
+        false,
+        true);
 }
 
 void Pico2VibeAudioProcessor::releaseResources() {
@@ -944,33 +944,58 @@ float Pico2VibeAudioProcessor::getTransportPhase() const {
     return transportPhase.load(std::memory_order_relaxed);
 }
 
-pico2vibe::runtime::OpticalTelemetrySnapshot Pico2VibeAudioProcessor::getOpticalTelemetry() const noexcept {
-    return opticalTelemetry.read();
+bool Pico2VibeAudioProcessor::tryGetOpticalTelemetry(
+    pico2vibe::runtime::OpticalTelemetrySnapshot& destination) const noexcept {
+    return opticalTelemetry.tryRead(destination);
 }
 
 float Pico2VibeAudioProcessor::getLampBrightness() const noexcept {
     return opticalTelemetry.readLampBrightness();
 }
 
-void Pico2VibeAudioProcessor::publishOpticalTelemetry(bool bypassed, bool tempoSynced, bool phaseLocked) noexcept {
+pico2vibe::runtime::OpticalTelemetryChannel::ScopedWriteTransactionForTesting
+Pico2VibeAudioProcessor::createOpticalTelemetryContentionScopeForTesting() noexcept {
+    return pico2vibe::runtime::OpticalTelemetryChannel::ScopedWriteTransactionForTesting(opticalTelemetry);
+}
+
+void Pico2VibeAudioProcessor::publishOpticalTelemetry(bool bypassed,
+                                                      bool tempoSynced,
+                                                      bool phaseLocked,
+                                                      bool updateCellMaxOhms) noexcept {
     if (dsp == nullptr) {
         return;
     }
     const auto& activeVibe = dsp->vibes[static_cast<size_t>(dsp->activeSlot)];
     const auto& leftFrame = activeVibe.optical_frame(0);
     const auto& rightFrame = activeVibe.optical_frame(1);
-    opticalTelemetry.publish(
-        leftFrame.brightness,
-        rightFrame.brightness,
-        leftFrame.drive,
-        rightFrame.drive,
-        leftFrame.phase,
-        rightFrame.phase,
-        leftFrame.resistance,
-        static_cast<float>(dsp->preparedSampleRate),
-        bypassed,
-        tempoSynced,
-        phaseLocked);
+    if (updateCellMaxOhms) {
+        opticalTelemetry.publishWithCellMaxOhms(
+            leftFrame.brightness,
+            rightFrame.brightness,
+            leftFrame.drive,
+            rightFrame.drive,
+            leftFrame.phase,
+            rightFrame.phase,
+            leftFrame.resistance,
+            leftFrame.resistance,
+            static_cast<float>(dsp->preparedSampleRate),
+            bypassed,
+            tempoSynced,
+            phaseLocked);
+    } else {
+        opticalTelemetry.publish(
+            leftFrame.brightness,
+            rightFrame.brightness,
+            leftFrame.drive,
+            rightFrame.drive,
+            leftFrame.phase,
+            rightFrame.phase,
+            leftFrame.resistance,
+            static_cast<float>(dsp->preparedSampleRate),
+            bypassed,
+            tempoSynced,
+            phaseLocked);
+    }
 }
 
 int Pico2VibeAudioProcessor::getComparisonSlot() const {

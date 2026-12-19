@@ -377,7 +377,12 @@ void Pico2VibeAudioProcessorEditor::timerCallback() {
 }
 
 void Pico2VibeAudioProcessorEditor::updateOpticalTelemetryVisuals() {
-    const auto telemetry = audioProcessor.getOpticalTelemetry();
+    pico2vibe::runtime::OpticalTelemetrySnapshot candidate;
+    if (audioProcessor.tryGetOpticalTelemetry(candidate)) {
+        lastValidOpticalSnapshot = candidate;
+        hasValidOpticalSnapshot = true;
+    }
+
     const auto* bypassValue = audioProcessor.parameters.getRawParameterValue("bypass");
     const bool bypassed = bypassValue != nullptr && bypassValue->load(std::memory_order_relaxed) >= 0.5f;
 
@@ -389,8 +394,8 @@ void Pico2VibeAudioProcessorEditor::updateOpticalTelemetryVisuals() {
     }
 
     lumnivibe::ui::OpticalChamberComponent::OpticalVisualState visualState;
-    visualState.lampBrightness = telemetry.lampBrightness;
-    visualState.ldrConductance = telemetry.ldrConductance;
+    visualState.lampBrightness = lastValidOpticalSnapshot.lampBrightness;
+    visualState.ldrConductance = lastValidOpticalSnapshot.ldrConductance;
     visualState.bypassed = bypassed;
     opticalChamber.setVisualState(visualState);
 }

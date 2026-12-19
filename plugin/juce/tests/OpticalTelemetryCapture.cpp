@@ -78,6 +78,21 @@ void runMicroBenchmarks(Pico2VibeAudioProcessor& proc,
     const double nsPerPublish = static_cast<double>(
         std::chrono::duration_cast<std::chrono::nanoseconds>(t1 - t0).count()) / kPubIters;
 
+    // 1b. Isolated OpticalTelemetryChannel::tryRead() cost (uncontended coherent snapshot).
+    constexpr int kReadIters = 1000000;
+    pico2vibe::runtime::OpticalTelemetrySnapshot readSnap;
+    const auto r0 = std::chrono::steady_clock::now();
+    for (int i = 0; i < kReadIters; ++i) {
+        const bool ok = benchChannel.tryRead(readSnap);
+        if (!ok) {
+            throw std::runtime_error("uncontended benchmark tryRead() failed");
+        }
+        sink += readSnap.lampBrightness;
+    }
+    const auto r1 = std::chrono::steady_clock::now();
+    const double nsPerTryRead = static_cast<double>(
+        std::chrono::duration_cast<std::chrono::nanoseconds>(r1 - r0).count()) / kReadIters;
+
     // 2. OpticalChamberComponent render cost at 100% and 200% editor scales.
     auto measurePaintUs = [&](int w, int h, int iters) {
         editor.setSize(w, h);
@@ -103,6 +118,7 @@ void runMicroBenchmarks(Pico2VibeAudioProcessor& proc,
               << "BENCH_PUBLISH_NS_PER_BLOCK=" << nsPerPublish << "\n"
               << "BENCH_PUBLISH_NS_PER_FRAME_BS128=" << (nsPerPublish / 128.0) << "\n"
               << "BENCH_PUBLISH_NS_PER_FRAME_BS256=" << (nsPerPublish / 256.0) << "\n"
+              << "BENCH_TRYREAD_NS_PER_CALL=" << nsPerTryRead << "\n"
               << "BENCH_CHAMBER_PAINT_US_100=" << paintUs100
               << " (" << (paintUs100 / 16666.7 * 100.0) << "% of 60Hz budget)\n"
               << "BENCH_CHAMBER_PAINT_US_200=" << paintUs200
@@ -114,20 +130,12 @@ void runMicroBenchmarks(Pico2VibeAudioProcessor& proc,
 
 int main(int argc, char** argv) {
     try {
-        if (argc < 3) {
-            std::cerr << "Usage: optical_telemetry_capture <output_docs_dir> <frames_scratch_dir>\n";
+        const bool benchOnly = (argc >= 2 && std::string(argv[1]) == "--bench-only");
+        if (!benchOnly && argc < 3) {
+            std::cerr << "Usage: optical_telemetry_capture --bench-only | <output_docs_dir> <frames_scratch_dir>\n";
             return 2;
         }
         juce::ScopedJuceInitialiser_GUI juceInit;
-        const juce::File docsDir(juce::String::fromUTF8(argv[1]));
-        const juce::File framesDir(juce::String::fromUTF8(argv[2]));
-        docsDir.createDirectory();
-        framesDir.createDirectory();
-
-        std::ofstream csv(docsDir.getChildFile("optical-telemetry-trace.csv").getFullPathName().toStdString());
-        require(csv.is_open(), "cannot create optical-telemetry-trace.csv");
-        csv << "scenario,frame,sample_pos,time_sec,lfo_phase,lfo_excitation,lamp_drive,lamp_brightness,ui_alpha,bypassed,"
-               "ldr0_ohms,ldr1_ohms,ldr2_ohms,ldr3_ohms,ldr0_cond,ldr1_cond,ldr2_cond,ldr3_cond\n";
 
         // Warm up one editor to dismiss JUCE startup splash cleanly.
         {
@@ -139,6 +147,21 @@ int main(int argc, char** argv) {
             require(benchChamber != nullptr, "optical_chamber missing");
             runMicroBenchmarks(benchProc, benchEditor, *benchChamber);
         }
+
+        if (benchOnly) {
+            std::cout << "[PASS] optical_telemetry_capture --bench-only\n";
+            return 0;
+        }
+
+        const juce::File docsDir(juce::String::fromUTF8(argv[1]));
+        const juce::File framesDir(juce::String::fromUTF8(argv[2]));
+        docsDir.createDirectory();
+        framesDir.createDirectory();
+
+        std::ofstream csv(docsDir.getChildFile("optical-telemetry-trace.csv").getFullPathName().toStdString());
+        require(csv.is_open(), "cannot create optical-telemetry-trace.csv");
+        csv << "scenario,frame,sample_pos,time_sec,lfo_phase,lfo_excitation,lamp_drive,lamp_brightness,ui_alpha,bypassed,"
+               "ldr0_ohms,ldr1_ohms,ldr2_ohms,ldr3_ohms,ldr0_cond,ldr1_cond,ldr2_cond,ldr3_cond\n";
 
         constexpr double sr = 48000.0;
         constexpr int blockSize = 128;
@@ -179,7 +202,9 @@ int main(int argc, char** argv) {
                 }
                 editor.syncUiFromProcessorNow();
 
-                const auto snap = proc.getOpticalTelemetry();
+                pico2vibe::runtime::OpticalTelemetrySnapshot snap;
+                require(proc.tryGetOpticalTelemetry(snap),
+                        "coherent optical telemetry read failed in capture scenario " + name);
                 const float exc = EffectLFO::reference_excitation(snap.lfoPhase);
                 const float uiAlpha = chamber->getEffectiveLampBrightness();
                 csv << name << "," << f << "," << samplePos << ","
